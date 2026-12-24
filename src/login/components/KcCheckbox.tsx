@@ -31,6 +31,10 @@ export function KcCheckbox({
     return (
         <div className="flex items-center gap-2">
             <Checkbox
+                // Keycloak's passkey script reads `.checked` of #rememberMe, which a Radix button lacks
+                ref={button => {
+                    if (button) Object.defineProperty(button, "checked", { configurable: true, get: () => button.getAttribute("aria-checked") === "true" });
+                }}
                 id={checkboxId}
                 name={name}
                 defaultChecked={defaultChecked}

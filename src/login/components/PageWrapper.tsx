@@ -6,6 +6,7 @@ import { useThemeColors } from "@/lib/useThemeColors";
 import { useThemeConfig } from "@/lib/useThemeConfig";
 import { ThemeConfigProvider } from "@/lib/themeConfigContext";
 import { useInsertScriptTags } from "keycloakify/tools/useInsertScriptTags";
+import { loginThemeAuthCheckerPath } from "keycloakify/bin/shared/loginTheme";
 
 interface PageWrapperProps {
     kcContext: KcContext;
@@ -30,7 +31,7 @@ export function PageWrapper({ kcContext, children }: PageWrapperProps) {
             {
                 type: "module",
                 textContent: [
-                    `import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/js/authChecker.js";`,
+                    `import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/${loginThemeAuthCheckerPath}";`,
                     `startSessionPolling("${url.ssoLoginInOtherTabsUrl}");`,
                     authenticationSession && `checkAuthSession("${authenticationSession.authSessionIdHash}");`,
                 ].filter(Boolean).join("\n"),

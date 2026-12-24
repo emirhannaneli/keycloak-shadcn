@@ -31,7 +31,7 @@ export default function WebauthnRegisterPage({
                 </div>
 
                 <KcForm id="register" action={url.loginAction} method="post" className="pb-2">
-                    {["clientDataJSON", "attestationObject", "publicKeyCredentialId", "authenticatorLabel", "transports", "error"].map(name => (
+                    {["clientDataJSON", "attestationObject", "publicKeyCredentialId", "authenticatorLabel", "transports", "authenticatorAttachment", "error"].map(name => (
                         <input key={name} type="hidden" id={name} name={name} />
                     ))}
                     <KcCheckbox name="logout-sessions" label={i18n.msgStr("logoutOtherSessions")} />
