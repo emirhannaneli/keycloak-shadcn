@@ -1,9 +1,7 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
 import { Trash2, AlertTriangle } from "lucide-react";
-import { useEffect } from "react";
 
 export default function DeleteAccountConfirmPage({
     kcContext,
@@ -14,22 +12,14 @@ export default function DeleteAccountConfirmPage({
 
     const { url, message, triggered_from_aia } = kcContext;
 
-    const title = i18nToString(i18n, "errorTitle");
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Delete Account";
-    }, [title]);
-
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
+                title={i18n.msgStr("deleteAccountConfirm")}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && <KcAlert kcContext={kcContext} message={message} className="mb-6" />}
 
                 <div className="flex items-center justify-center mb-6">
                     <div className="relative">
@@ -38,7 +28,14 @@ export default function DeleteAccountConfirmPage({
                     </div>
                 </div>
 
-                <div className="text-center mb-6">
+                <div className="space-y-2 pb-4 text-sm">
+                    <p className="font-semibold text-destructive">{i18n.msg("irreversibleAction")}</p>
+                    <p>{i18n.msg("deletingImplies")}</p>
+                    <ul className="list-disc ps-5">
+                        <li>{i18n.msg("loggingOutImmediately")}</li>
+                        <li>{i18n.msg("errasingData")}</li>
+                    </ul>
+                    <p>{i18n.msg("finalDeletionConfirmation")}</p>
                 </div>
 
                 <KcForm
@@ -50,25 +47,23 @@ export default function DeleteAccountConfirmPage({
                         <KcButton
                             kcContext={kcContext}
                             type="submit"
-                            name="submitAction"
-                            value="Delete Account"
                             variant="destructive"
                             className="w-full"
                         >
-                            <Trash2 className="mr-2 h-4 w-4" />
-                            {i18nToString(i18n, "doYes")}
+                            <Trash2 className="me-2 h-4 w-4" />
+                            {i18n.msgStr("doConfirmDelete")}
                         </KcButton>
                         {triggered_from_aia && (
                             <KcButton
                                 kcContext={kcContext}
-                                type="button"
+                                type="submit"
+                                name="cancel-aia"
+                                value="true"
+                                formNoValidate
                                 variant="outline"
                                 className="w-full"
-                                onClick={() => {
-                                    window.location.href = url.loginUrl;
-                                }}
                             >
-                                {i18nToString(i18n, "doCancel")}
+                                {i18n.msgStr("doCancel")}
                             </KcButton>
                         )}
                     </div>

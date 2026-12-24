@@ -1,9 +1,8 @@
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcButton, KcCard, KcCheckbox } from "../components";
-import { i18nToString } from "../utils/i18n";
+import { KcForm, KcButton, KcCard } from "../components";
 import { Separator } from "@/components/ui/separator";
-import { useEffect } from "react";
 
 export default function TermsPage({
     kcContext,
@@ -12,56 +11,31 @@ export default function TermsPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, realm } = kcContext;
-    const termsText = (kcContext as any)["x-keycloakify"]?.messages?.termsText || "";
-
-    const realmName = realm?.displayName || realm?.name || "";
-    const title = i18nToString(i18n, "termsTitle") || i18nToString(i18n, "loginTitle", undefined, realmName);
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Terms and Conditions";
-    }, [title]);
+    const { url } = kcContext;
+    const termsText = i18n.msgStr("termsText") || i18n.msgStr("termsPlainText");
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
-                className="w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col"
+                title={i18n.msgStr("termsTitle")}
+                className="w-full max-w-2xl"
             >
-                <div className="flex-1 overflow-y-auto pr-2 mb-4">
-                    <div
-                        className="prose prose-sm max-w-none text-foreground"
-                        dangerouslySetInnerHTML={{ __html: termsText }}
-                    />
-                </div>
+                <div
+                    id="kc-terms-text"
+                    className="space-y-2 text-sm [&_:is(h1,h2,h3)]:font-semibold [&_:is(ol,ul)]:ps-5 [&_a]:text-primary [&_a]:underline [&_ol]:list-decimal [&_ul]:list-disc"
+                    dangerouslySetInnerHTML={{ __html: kcSanitize(termsText) }}
+                />
 
                 <Separator className="my-4" />
 
-                <KcForm
-                    action={url.loginAction}
-                    method="post"
-                    id="kc-tos-form"
-                >
-                    <div className="space-y-4">
-                        <KcCheckbox
-                            kcContext={kcContext}
-                            id="termsAccepted"
-                            name="termsAccepted"
-                            required={true}
-                            label={i18nToString(i18n, "doAccept")}
-                        />
-
-                        <KcButton
-                            kcContext={kcContext}
-                            type="submit"
-                            className="w-full"
-                        >
-                            {i18nToString(i18n, "doAccept")}
-                        </KcButton>
-                    </div>
+                <KcForm action={url.loginAction} id="kc-tos-form" className="space-y-4">
+                    <KcButton type="submit" name="accept" value={i18n.msgStr("doAccept")} className="w-full">
+                        {i18n.msg("doAccept")}
+                    </KcButton>
+                    <KcButton type="submit" name="cancel" value={i18n.msgStr("doDecline")} variant="outline" className="w-full" formNoValidate>
+                        {i18n.msg("doDecline")}
+                    </KcButton>
                 </KcForm>
             </KcCard>
         </div>

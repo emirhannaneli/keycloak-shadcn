@@ -1,9 +1,10 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcInput, KcButton, KcCard, KcAlert } from "../components";
+import { KcInput, KcButton, KcCard, KcAlert } from "../components";
 import { Label } from "@/components/ui/label";
 import { i18nToString } from "../utils/i18n";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
 import {
     Select,
     SelectContent,
@@ -21,6 +22,9 @@ export default function LoginOtpPage({
 
     const { url, messagesPerField, message, otpLogin, realm } = kcContext;
 
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const hasError = messagesPerField.existsError("totp");
+
     const realmName = realm?.displayName || realm?.name || "";
     const title = i18nToString(i18n, "loginTitle", undefined, realmName);
 
@@ -37,12 +41,13 @@ export default function LoginOtpPage({
                 title={title}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && !hasError && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
-                <KcForm
+                <form
                     action={url.loginAction}
                     method="post"
                     id="kc-otp-login-form"
+                    onSubmit={() => setIsSubmitting(true)}
                 >
                     <div className="space-y-4">
                         {otpLogin?.userOtpCredentials &&
@@ -52,7 +57,10 @@ export default function LoginOtpPage({
                                         name="selectedCredentialId"
                                         defaultValue={otpLogin.selectedCredentialId}
                                     >
-                                        <SelectTrigger id="otpCredentialId">
+                                        <SelectTrigger
+                                            id="otpCredentialId"
+                                            aria-label={i18n.msgStr("loginTotpDeviceName")}
+                                        >
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -69,15 +77,6 @@ export default function LoginOtpPage({
                                 </div>
                             )}
 
-                        {otpLogin?.userOtpCredentials &&
-                            otpLogin.userOtpCredentials.length === 1 && (
-                                <input
-                                    type="hidden"
-                                    name="selectedCredentialId"
-                                    value={otpLogin.userOtpCredentials[0].id}
-                                />
-                            )}
-
                         <div className="space-y-2">
                             <Label htmlFor="otp">
                                 {i18nToString(i18n, "authenticatorCode")}
@@ -91,38 +90,35 @@ export default function LoginOtpPage({
                                 autoComplete="one-time-code"
                                 inputMode="numeric"
                                 pattern="[0-9]*"
-                                aria-invalid={messagesPerField.existsError("totp")}
-                                aria-describedby={
-                                    messagesPerField.existsError("totp")
-                                        ? "input-error"
-                                        : undefined
-                                }
-                                className={
-                                    messagesPerField.existsError("totp")
-                                        ? "border-destructive"
-                                        : ""
-                                }
+                                aria-invalid={hasError}
+                                aria-describedby={hasError ? "input-error" : undefined}
+                                className={hasError ? "border-destructive" : ""}
                             />
-                            {messagesPerField.existsError("totp") && (
-                                <span id="input-error" className="text-sm text-destructive">
-                                    {messagesPerField.getFirstError("totp")}
-                                </span>
+                            {hasError && (
+                                <span
+                                    id="input-error"
+                                    className="text-sm text-destructive"
+                                    aria-live="polite"
+                                    dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.getFirstError("totp")) }}
+                                />
                             )}
                         </div>
 
                         <div className="space-y-2">
                             <KcButton
                                 kcContext={kcContext}
+                                name="login"
+                                id="kc-login"
                                 type="submit"
                                 className="w-full"
+                                disabled={isSubmitting}
                             >
                                 {i18nToString(i18n, "doSubmit")}
                             </KcButton>
                         </div>
                     </div>
-                </KcForm>
+                </form>
             </KcCard>
         </div>
     );
 }
-

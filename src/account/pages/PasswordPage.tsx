@@ -3,7 +3,7 @@ import { useI18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert, KcInput } from "../components";
 import { Label } from "@/components/ui/label";
 import { i18nToString } from "../utils/i18n";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 export default function PasswordPage({
     kcContext,
@@ -14,21 +14,39 @@ export default function PasswordPage({
 
     const { url, messagesPerField, message, password } = kcContext;
 
-    const title = i18nToString(i18n, "passwordTitleHtml" as any) || i18nToString(i18n, "passwordTitle" as any) || "Password";
+    const title = i18n.msgStr("changePasswordHtmlTitle");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Password";
+        document.title = title;
     }, [title]);
+
+    const [currentPassword, setCurrentPassword] = useState("");
+    const [newPassword, setNewPassword] = useState("");
+    const [passwordConfirm, setPasswordConfirm] = useState("");
+    const [hasNewPasswordBlurred, setHasNewPasswordBlurred] = useState(false);
+    const [hasPasswordConfirmBlurred, setHasPasswordConfirmBlurred] = useState(false);
+
+    const isNewPasswordSameAsOld =
+        hasNewPasswordBlurred && password?.passwordSet && newPassword !== "" && newPassword === currentPassword;
+    const isPasswordConfirmMismatch =
+        hasPasswordConfirmBlurred && passwordConfirm !== "" && newPassword !== passwordConfirm;
+
+    const newPasswordError = isNewPasswordSameAsOld
+        ? i18n.msgStr("newPasswordSameAsOld")
+        : messagesPerField.existsError("password-new") && messagesPerField.get("password-new");
+    const passwordConfirmError = isPasswordConfirmMismatch
+        ? i18n.msgStr("passwordConfirmNotMatch")
+        : messagesPerField.existsError("password-confirm") && messagesPerField.get("password-confirm");
 
     return (
         <KcCard
                 kcContext={kcContext}
                 title={title}
+                description={i18n.msgStr("allFieldsRequired")}
                 className="w-full max-w-lg mx-auto"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                 <KcForm
                     action={url.passwordUrl}
@@ -36,6 +54,17 @@ export default function PasswordPage({
                     id="kc-password-form"
                 >
                     <input type="hidden" name="stateChecker" value={kcContext.stateChecker} />
+                    {/* For password managers. Hidden through the parent: index.css forces display on text inputs */}
+                    <div hidden>
+                        <input
+                            type="text"
+                            id="username"
+                            name="username"
+                            value={kcContext.account?.username ?? ""}
+                            autoComplete="username"
+                            readOnly
+                        />
+                    </div>
 
                     <div className="space-y-4">
                         {password?.passwordSet && (
@@ -50,6 +79,8 @@ export default function PasswordPage({
                                     type="password"
                                     autoFocus={true}
                                     autoComplete="current-password"
+                                    value={currentPassword}
+                                    onChange={event => setCurrentPassword(event.target.value)}
                                     aria-invalid={messagesPerField.existsError("password")}
                                     aria-describedby={
                                         messagesPerField.existsError("password")
@@ -81,21 +112,16 @@ export default function PasswordPage({
                                 type="password"
                                 autoFocus={!password?.passwordSet}
                                 autoComplete="new-password"
-                                aria-invalid={messagesPerField.existsError("password-new") || messagesPerField.existsError("password-confirm")}
-                                aria-describedby={
-                                    messagesPerField.existsError("password-new") || messagesPerField.existsError("password-confirm")
-                                        ? "password-new-error"
-                                        : undefined
-                                }
-                                className={
-                                    messagesPerField.existsError("password-new") || messagesPerField.existsError("password-confirm")
-                                        ? "border-destructive"
-                                        : ""
-                                }
+                                value={newPassword}
+                                onChange={event => setNewPassword(event.target.value)}
+                                onBlur={() => setHasNewPasswordBlurred(true)}
+                                aria-invalid={!!newPasswordError}
+                                aria-describedby={newPasswordError ? "password-new-error" : undefined}
+                                className={newPasswordError ? "border-destructive" : ""}
                             />
-                            {(messagesPerField.existsError("password-new") || messagesPerField.existsError("password-confirm")) && (
-                                <span id="password-new-error" className="text-sm text-destructive">
-                                    {messagesPerField.get("password-new") || messagesPerField.get("password-confirm")}
+                            {newPasswordError && (
+                                <span id="password-new-error" className="text-sm text-destructive" aria-live="polite">
+                                    {newPasswordError}
                                 </span>
                             )}
                         </div>
@@ -110,21 +136,16 @@ export default function PasswordPage({
                                 name="password-confirm"
                                 type="password"
                                 autoComplete="new-password"
-                                aria-invalid={messagesPerField.existsError("password-confirm")}
-                                aria-describedby={
-                                    messagesPerField.existsError("password-confirm")
-                                        ? "password-confirm-error"
-                                        : undefined
-                                }
-                                className={
-                                    messagesPerField.existsError("password-confirm")
-                                        ? "border-destructive"
-                                        : ""
-                                }
+                                value={passwordConfirm}
+                                onChange={event => setPasswordConfirm(event.target.value)}
+                                onBlur={() => setHasPasswordConfirmBlurred(true)}
+                                aria-invalid={!!passwordConfirmError}
+                                aria-describedby={passwordConfirmError ? "password-confirm-error" : undefined}
+                                className={passwordConfirmError ? "border-destructive" : ""}
                             />
-                            {messagesPerField.existsError("password-confirm") && (
-                                <span id="password-confirm-error" className="text-sm text-destructive">
-                                    {messagesPerField.get("password-confirm")}
+                            {passwordConfirmError && (
+                                <span id="password-confirm-error" className="text-sm text-destructive" aria-live="polite">
+                                    {passwordConfirmError}
                                 </span>
                             )}
                         </div>
@@ -133,9 +154,12 @@ export default function PasswordPage({
                             <KcButton
                                 kcContext={kcContext}
                                 type="submit"
+                                name="submitAction"
+                                value="Save"
+                                disabled={isNewPasswordSameAsOld || isPasswordConfirmMismatch}
                                 className="w-full"
                             >
-                                {i18nToString(i18n, "doSubmit" as any) || "Submit"}
+                                {i18n.msgStr("doSave")}
                             </KcButton>
                         </div>
                     </div>

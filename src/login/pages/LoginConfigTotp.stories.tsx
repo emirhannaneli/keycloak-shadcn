@@ -61,3 +61,21 @@ export const WithPreFilledUserLabel: Story = {
         />
     )
 };
+
+export const WithCounterAndLabelError: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                mode: "manual",
+                totp: {
+                    policy: { type: "hotp", initialCounter: 7 },
+                    otpCredentials: [{ userLabel: "Phone" }]
+                },
+                messagesPerField: {
+                    existsError: (field: string) => field === "userLabel",
+                    get: () => "Choose another device name"
+                }
+            }}
+        />
+    )
+};

@@ -1,5 +1,4 @@
 import { type KcContext } from "../KcContext";
-import { PageHeader } from "./PageHeader";
 import { AccountLayout } from "./AccountLayout";
 import { useEffect } from "react";
 import { useFavicon } from "@/lib/useFavicon";
@@ -15,7 +14,11 @@ interface PageWrapperProps {
 type Theme = "light" | "dark" | "system";
 
 export function PageWrapper({ kcContext, children }: PageWrapperProps) {
-    const themeConfig = useThemeConfig((kcContext.realm as { name?: string } | undefined)?.name ?? "");
+    const themeConfigState = useThemeConfig(
+        (kcContext.realm as { name?: string } | undefined)?.name ?? "",
+        kcContext.url.resourcesPath
+    );
+    const themeConfig = themeConfigState.config;
     useFavicon(themeConfig, kcContext as unknown as { realm?: { displayNameHtml?: string } });
     useThemeColors(themeConfig);
 
@@ -56,11 +59,8 @@ export function PageWrapper({ kcContext, children }: PageWrapperProps) {
     }, [kcContext.pageId]); // Check theme state when page changes
 
     return (
-        <ThemeConfigProvider value={themeConfig}>
-            <AccountLayout kcContext={kcContext}>
-                {children}
-                <PageHeader kcContext={kcContext} />
-            </AccountLayout>
+        <ThemeConfigProvider value={themeConfigState}>
+            <AccountLayout kcContext={kcContext}>{children}</AccountLayout>
         </ThemeConfigProvider>
     );
 }

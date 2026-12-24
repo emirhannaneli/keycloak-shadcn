@@ -1,9 +1,8 @@
+import { useScript } from "keycloakify/login/pages/WebauthnAuthenticate.useScript";
 import { type KcContext } from "../KcContext";
-import { useI18n } from "../i18n";
+import { useI18n, type I18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
 import { Fingerprint } from "lucide-react";
-import { Separator } from "@/components/ui/separator";
 
 export default function WebauthnAuthenticatePage({
     kcContext,
@@ -11,76 +10,75 @@ export default function WebauthnAuthenticatePage({
     kcContext: Extract<KcContext, { pageId: "webauthn-authenticate.ftl" }>;
 }) {
     const { i18n } = useI18n({ kcContext });
+    const authButtonId = "authenticateWebAuthnButton";
+    useScript({ authButtonId, kcContext, i18n });
 
-    const { url, authenticators, message, realm } = kcContext;
+    return (
+        <WebauthnForm kcContext={kcContext} i18n={i18n}>
+            <KcButton id={authButtonId} type="button" autoFocus className="w-full">
+                {i18n.msg("webauthn-doAuthenticate")}
+            </KcButton>
+        </WebauthnForm>
+    );
+}
 
-    const authenticatorList = authenticators?.authenticators ?? [];
+export function WebauthnForm({ kcContext, i18n, children }: {
+    kcContext: Extract<KcContext, { pageId: "webauthn-authenticate.ftl" | "login-passkeys-conditional-authenticate.ftl" }>;
+    i18n: I18n;
+    children: React.ReactNode;
+}) {
+    const { url, message, realm, registrationDisabled, shouldDisplayAuthenticators } = kcContext;
+    const authenticators = kcContext.authenticators?.authenticators;
+    const passkey = kcContext.pageId === "login-passkeys-conditional-authenticate.ftl";
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
+                title={i18n.msgStr(passkey ? "passkey-login-title" : "webauthn-login-title")}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
-
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && (
+                    <KcAlert kcContext={kcContext} message={message} className="mb-6" />
+                )}
                 <div className="flex items-center justify-center mb-6">
                     <Fingerprint className="h-12 w-12 text-primary" />
                 </div>
 
-                {authenticatorList.length === 0 ? (
-                    <div className="text-center py-8">
-                        <p className="text-sm text-muted-foreground">
-                            {i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
-                        </p>
-                    </div>
-                ) : (
-                    <>
-                        <div className="text-center mb-6">
-                        </div>
-
-                        {authenticatorList.length > 1 && (
-                            <KcForm
-                                action={url.loginAction}
-                                method="post"
-                                id="kc-webauthn-authenticate-form"
-                            >
-                                <div className="space-y-3">
-                                    {authenticatorList.map((auth, index) => (
-                                        <div key={auth.credentialId || index}>
-                                            <KcButton
-                                                kcContext={kcContext}
-                                                type="submit"
-                                                name="selectedCredentialId"
-                                                value={auth.credentialId}
-                                                variant={index === 0 ? "default" : "outline"}
-                                                className="w-full justify-start"
-                                            >
-                                                <Fingerprint className="mr-2 h-4 w-4" />
-                                                {auth.label || auth.credentialId}
-                                            </KcButton>
-                                            {index < authenticatorList.length - 1 && (
-                                                <Separator className="my-3" />
-                                            )}
-                                        </div>
-                                    ))}
-                                </div>
-                            </KcForm>
+                <KcForm id="webauth" action={url.loginAction} method="post">
+                    {["clientDataJSON", "authenticatorData", "signature", "credentialId", "userHandle", "error"].map(name => (
+                        <input key={name} type="hidden" id={name} name={name} />
+                    ))}
+                </KcForm>
+                {authenticators && (
+                    <form id="authn_select">
+                        {authenticators.map(({ credentialId }) => (
+                            <input key={credentialId} type="hidden" name="authn_use_chk" value={credentialId} />
+                        ))}
+                    </form>
+                )}
+                {shouldDisplayAuthenticators && authenticators && (
+                    <div className="space-y-3 pb-4 text-sm">
+                        {authenticators.length > 1 && (
+                            <p>{i18n.msg(passkey ? "passkey-available-authenticators" : "webauthn-available-authenticators")}</p>
                         )}
-
-                        {authenticatorList.length === 1 && (
-                            <div className="text-center">
-                                <p className="text-sm font-medium mb-2">
-                                    {authenticatorList[0].label || authenticatorList[0].credentialId}
-                                </p>
+                        {authenticators.map(({ credentialId, label, transports, createdAt }, index) => (
+                            <div key={credentialId} id={`kc-webauthn-authenticator-item-${index}`} className="break-words text-muted-foreground">
+                                <p className="font-medium text-foreground">{i18n.advancedMsgStr(label)}</p>
+                                {transports?.displayNameProperties?.map(key => i18n.advancedMsgStr(key)).join(", ")}
+                                <p>{i18n.msg(passkey ? "passkey-createdAt-label" : "webauthn-createdAt-label")} {createdAt}</p>
                             </div>
-                        )}
-                    </>
+                        ))}
+                    </div>
+                )}
+                {children}
+                {realm.registrationAllowed && !registrationDisabled && (
+                    <div id="kc-registration" className="mt-4 text-center text-sm">
+                        {i18n.msg("noAccount")}{" "}
+                        <a className="underline" href={url.registrationUrl}>{i18n.msg("doRegister")}</a>
+                    </div>
                 )}
             </KcCard>
         </div>
     );
 }
-
-

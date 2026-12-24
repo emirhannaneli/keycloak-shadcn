@@ -19,7 +19,7 @@ function generateAccountI18n() {
     
     const translations = accountLangs.map(lang => {
         const langVar = lang.replace('-', '_');
-        return `        ${lang}: messages${langVar},`;
+        return `        ${lang.includes('-') ? `"${lang}"` : lang}: messages${langVar},`;
     }).join('\n');
     
     const content = `/* eslint-disable @typescript-eslint/no-unused-vars */
@@ -56,7 +56,7 @@ function generateLoginI18n() {
     
     const translations = loginLangs.map(lang => {
         const langVar = lang.replace('-', '_');
-        return `        ${lang}: messages${langVar},`;
+        return `        ${lang.includes('-') ? `"${lang}"` : lang}: messages${langVar},`;
     }).join('\n');
     
     const content = `/* eslint-disable @typescript-eslint/no-unused-vars */

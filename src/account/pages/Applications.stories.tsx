@@ -26,8 +26,8 @@ export const Default: Story = {
                                     description: "realm role description 1"
                                 },
                                 {
-                                    name: "realmRoleName2",
-                                    description: "realm role description 2"
+                                    name: "offline_access",
+                                    description: "${role_offline-access}"
                                 }
                             ],
                             resourceRolesAvailable: {
@@ -47,10 +47,11 @@ export const Default: Story = {
                                     }
                                 ]
                             },
-                            additionalGrants: ["grant1", "grant2"],
-                            clientScopesGranted: ["scope1", "scope2"],
+                            additionalGrants: ["${offlineToken}"],
+                            clientScopesGranted: ["${profileScopeConsentText}", "scope2"],
                             effectiveUrl: "#",
                             client: {
+                                id: "7afaaf7d-f2d5-44f5-a966-e5297f0b2b7a",
                                 clientId: "application1",
                                 name: "Application 1",
                                 consentRequired: true
@@ -76,6 +77,10 @@ export const Default: Story = {
             }}
         />
     )
+};
+
+export const WithError: Story = {
+    render: () => <KcPageStory kcContext={{ message: { type: "error", summary: "Client not found." } }} />
 };
 
 // No Available Roles or Grants Scenario

@@ -1,9 +1,7 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
 import { AlertCircle } from "lucide-react";
-import { useEffect } from "react";
 
 export default function WebauthnErrorPage({
     kcContext,
@@ -12,59 +10,37 @@ export default function WebauthnErrorPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, message, isAppInitiatedAction } = kcContext;
-
-    const title = i18nToString(i18n, "errorTitle");
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Error";
-    }, [title]);
+    const { url, message, isAppInitiatedAction, execution } = kcContext;
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
+                title={i18n.msgStr("webauthn-error-title")}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
+                {message && (message.type !== "warning" || !isAppInitiatedAction) && (
+                    <KcAlert kcContext={kcContext} message={message} className="mb-6" />
+                )}
 
                 <div className="flex items-center justify-center mb-6">
                     <AlertCircle className="h-16 w-16 text-destructive" />
                 </div>
 
-                <div className="text-center mb-6">
-                </div>
-
-                <KcForm
-                    action={url.loginAction}
-                    method="post"
-                    id="kc-webauthn-error-form"
-                >
-                    <div className="space-y-3">
-                        <KcButton
-                            kcContext={kcContext}
-                            type="submit"
-                            className="w-full"
-                        >
-                            {i18nToString(i18n, "doContinue")}
-                        </KcButton>
-                        {isAppInitiatedAction && (
-                            <KcButton
-                                kcContext={kcContext}
-                                type="button"
-                                variant="outline"
-                                onClick={() => {
-                                    window.location.href = url.loginUrl;
-                                }}
-                            >
-                                {i18nToString(i18n, "doCancel")}
-                            </KcButton>
-                        )}
-                    </div>
+                <KcForm id="kc-error-credential-form" action={url.loginAction} method="post">
+                    <input type="hidden" id="executionValue" name="authenticationExecution" value={execution} />
+                    <input type="hidden" id="isSetRetry" name="isSetRetry" value="retry" />
+                    <KcButton id="kc-try-again" type="submit" className="w-full">
+                        {i18n.msg("doTryAgain")}
+                    </KcButton>
                 </KcForm>
+                {isAppInitiatedAction && (
+                    <KcForm id="kc-webauthn-settings-form" action={url.loginAction} method="post">
+                        <KcButton id="cancelWebAuthnAIA" type="submit" name="cancel-aia" value="true" formNoValidate variant="outline" className="mt-3 w-full">
+                            {i18n.msg("doCancel")}
+                        </KcButton>
+                    </KcForm>
+                )}
             </KcCard>
         </div>
     );

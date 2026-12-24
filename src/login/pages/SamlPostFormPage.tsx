@@ -1,9 +1,8 @@
+import { useEffect, useState } from "react";
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcCard } from "../components";
-import { i18nToString } from "../utils/i18n";
+import { KcCard, KcButton, KcAlert } from "../components";
 import { Loader2 } from "lucide-react";
-import { useEffect } from "react";
 
 export default function SamlPostFormPage({
     kcContext,
@@ -12,29 +11,25 @@ export default function SamlPostFormPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { samlPost, realm } = kcContext;
+    const { samlPost, message } = kcContext;
+    const [form, setForm] = useState<HTMLFormElement | null>(null);
 
     useEffect(() => {
-        // Auto-submit form if samlPost exists
-        if (samlPost?.url) {
-            const form = document.getElementById("saml-post-form") as HTMLFormElement;
-            if (form) {
-                form.submit();
-            }
-        }
-    }, [samlPost]);
+        if (form && samlPost.url !== "#") form.requestSubmit();
+    }, [form, samlPost.url]);
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
+                title={i18n.msgStr("saml.post-form.title")}
                 className="w-full max-w-md"
             >
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && <KcAlert kcContext={kcContext} message={message} />}
                 <div className="flex flex-col items-center justify-center py-8">
                     <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
                     <p className="text-sm text-muted-foreground">
-                        {i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
+                        {i18n.msg("saml.post-form.message")}
                     </p>
                 </div>
 
@@ -43,7 +38,8 @@ export default function SamlPostFormPage({
                         id="saml-post-form"
                         method="post"
                         action={samlPost.url}
-                        style={{ display: "none" }}
+                        name="saml-post-binding"
+                        ref={setForm}
                     >
                         {samlPost.SAMLRequest && (
                             <input type="hidden" name="SAMLRequest" value={samlPost.SAMLRequest} />
@@ -54,6 +50,10 @@ export default function SamlPostFormPage({
                         {samlPost.relayState && (
                             <input type="hidden" name="RelayState" value={samlPost.relayState} />
                         )}
+                        <noscript>
+                            <p>{i18n.msg("saml.post-form.js-disabled")}</p>
+                            <KcButton type="submit">{i18n.msg("doContinue")}</KcButton>
+                        </noscript>
                     </form>
                 )}
             </KcCard>

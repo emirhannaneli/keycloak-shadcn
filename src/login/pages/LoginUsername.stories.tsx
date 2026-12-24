@@ -28,3 +28,24 @@ export const WithEmailAsUsername: Story = {
         />
     )
 };
+
+export const WithAllOptions: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                realm: { password: true, registrationAllowed: true, rememberMe: true },
+                login: { rememberMe: "on" },
+                enableWebAuthnConditionalUI: true,
+                challenge: "Y2hhbGxlbmdl",
+                rpId: "localhost",
+                social: {
+                    displayInfo: true,
+                    providers: [
+                        { loginUrl: "google", alias: "google", providerId: "google", displayName: "Google" },
+                        { loginUrl: "company", alias: "company-sso", providerId: "oidc", displayName: "Company SSO" }
+                    ]
+                }
+            }}
+        />
+    )
+};

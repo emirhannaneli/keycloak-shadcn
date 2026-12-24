@@ -5,6 +5,7 @@ import { useFavicon } from "@/lib/useFavicon";
 import { useThemeColors } from "@/lib/useThemeColors";
 import { useThemeConfig } from "@/lib/useThemeConfig";
 import { ThemeConfigProvider } from "@/lib/themeConfigContext";
+import { useInsertScriptTags } from "keycloakify/tools/useInsertScriptTags";
 
 interface PageWrapperProps {
     kcContext: KcContext;
@@ -14,9 +15,29 @@ interface PageWrapperProps {
 type Theme = "light" | "dark" | "system";
 
 export function PageWrapper({ kcContext, children }: PageWrapperProps) {
-    const themeConfig = useThemeConfig(kcContext.realm.name);
+    const themeConfigState = useThemeConfig(kcContext.realm.name, kcContext.url.resourcesPath);
+    const themeConfig = themeConfigState.config;
     useFavicon(themeConfig, kcContext);
     useThemeColors(themeConfig);
+
+    // Same scripts as Keycloakify's Template.useInitialize: page scripts (e.g. reCAPTCHA) and
+    // the check that continues this login when it was completed in another tab
+    const { url, scripts = [], authenticationSession } = kcContext;
+    const { insertScriptTags } = useInsertScriptTags({
+        componentOrHookName: "PageWrapper",
+        scriptTags: [
+            ...scripts.map(src => ({ type: "text/javascript" as const, src })),
+            {
+                type: "module",
+                textContent: [
+                    `import { startSessionPolling, checkAuthSession } from "${url.resourcesPath}/js/authChecker.js";`,
+                    `startSessionPolling("${url.ssoLoginInOtherTabsUrl}");`,
+                    authenticationSession && `checkAuthSession("${authenticationSession.authSessionIdHash}");`,
+                ].filter(Boolean).join("\n"),
+            },
+        ],
+    });
+    useEffect(() => insertScriptTags(), []);
 
     // Preserve theme state during page transitions
     useEffect(() => {
@@ -55,8 +76,8 @@ export function PageWrapper({ kcContext, children }: PageWrapperProps) {
     }, [kcContext.pageId]); // Check theme state when page changes
 
     return (
-        <ThemeConfigProvider value={themeConfig}>
-            <div className="pb-20">{children}</div>
+        <ThemeConfigProvider value={themeConfigState}>
+            <div className="pb-20 [&>div]:min-h-[calc(100vh-5rem)]">{children}</div>
             <PageHeader kcContext={kcContext} />
         </ThemeConfigProvider>
     );

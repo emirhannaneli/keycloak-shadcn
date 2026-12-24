@@ -66,3 +66,15 @@ export const WithoutResetPasswordOption: Story = {
         />
     )
 };
+
+export const WithPasskeys: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                enableWebAuthnConditionalUI: true,
+                challenge: "Y2hhbGxlbmdl",
+                rpId: "localhost"
+            }}
+        />
+    )
+};

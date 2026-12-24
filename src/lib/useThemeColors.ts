@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { hexToHslTuple } from "./themeColors";
+import { contrastRatio, hexToHslTuple, readableForeground } from "./themeColors";
 import type { ThemeConfig } from "./themeConfig";
 
 // Single-value colors — apply on :root so both light + dark modes pick them up.
@@ -10,7 +10,17 @@ const SHARED: Record<string, string[]> = {
     colorAccent: ["--accent", "--ring"],
 };
 
-// Mode-specific colours — emitted into :root { ... } and .dark { ... } blocks.
+// Mode-specific colours — emitted into :root:not(.dark) { ... } and .dark { ... } blocks.
+// Text on top of these colours is switched to black or white, whichever is readable.
+const FOREGROUNDS: Record<string, string> = {
+    colorPrimary: "--primary-foreground",
+    colorSecondary: "--secondary-foreground",
+    colorAccent: "--accent-foreground",
+};
+
+// --card of each mode in index.css; links and icons in the primary colour sit on it.
+const CARD = { light: "#ffffff", dark: "#0a0a0a" };
+
 const LIGHT_MODE: Record<string, string[]> = {
     colorBackgroundLight: ["--background"],
     colorForegroundLight: ["--foreground"],
@@ -42,15 +52,23 @@ export function useThemeColors(themeConfig: ThemeConfig): void {
                     root.style.setProperty(v, hsl);
                     sharedSet.push(v);
                 });
+                root.style.setProperty(FOREGROUNDS[cfgKey], readableForeground(themeConfig[cfgKey]));
+                sharedSet.push(FOREGROUNDS[cfgKey]);
             }
         }
 
-        let css = ":root {\n";
+        // Primary-coloured text falls back to the card's text colour where it would be unreadable
+        const primaryText = (card: string) =>
+            themeConfig.colorPrimary && hexToHslTuple(themeConfig.colorPrimary) && contrastRatio(themeConfig.colorPrimary, card) < 4.5
+                ? "  --primary-text: var(--card-foreground);\n"
+                : "";
+
+        let css = ":root:not(.dark) {\n" + primaryText(CARD.light);
         for (const [cfgKey, vars] of Object.entries(LIGHT_MODE)) {
             const hsl = themeConfig[cfgKey] ? hexToHslTuple(themeConfig[cfgKey]) : null;
             if (hsl) vars.forEach(v => { css += `  ${v}: ${hsl};\n`; });
         }
-        css += "}\n.dark {\n";
+        css += "}\n.dark {\n" + primaryText(CARD.dark);
         for (const [cfgKey, vars] of Object.entries(DARK_MODE)) {
             const hsl = themeConfig[cfgKey] ? hexToHslTuple(themeConfig[cfgKey]) : null;
             if (hsl) vars.forEach(v => { css += `  ${v}: ${hsl};\n`; });

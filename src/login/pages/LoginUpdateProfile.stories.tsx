@@ -38,3 +38,14 @@ export const WithProfileError: Story = {
         />
     )
 };
+
+export const AppInitiated: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                isAppInitiatedAction: true,
+                message: { type: "warning", summary: "You need to update your user profile to activate your account." }
+            }}
+        />
+    )
+};

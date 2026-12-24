@@ -1,6 +1,6 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcCard } from "../components";
+import { KcCard, KcAlert } from "../components";
 import { i18nToString } from "../utils/i18n";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -13,14 +13,13 @@ export default function LogPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { log } = kcContext;
+    const { message, log } = kcContext;
 
-    const title = i18nToString(i18n, "accountLogTitleHtml" as any) || i18nToString(i18n, "accountLogTitle" as any) || "Account Log";
+    const title = i18n.msgStr("log");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Account Log";
+        document.title = title;
     }, [title]);
 
     const formatDate = (dateValue: string | number | Date) => {
@@ -32,28 +31,15 @@ export default function LogPage({
         }
     };
 
-    // Safe check - show empty state if log is undefined or has no events
-    if (!log || !log.events || log.events.length === 0) {
-        return (
-            <KcCard
-                kcContext={kcContext}
-                title={title}
-                className="w-full max-w-4xl"
-            >
-                <p className="text-muted-foreground text-center py-8">
-                    {i18nToString(i18n, "noLogEvents" as any) || "No log events"}
-                </p>
-            </KcCard>
-        );
-    }
-
     return (
         <KcCard
                 kcContext={kcContext}
                 title={title}
                 className="w-full max-w-4xl"
             >
-                {log.events.length > 0 ? (
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
+
+                {log?.events && log.events.length > 0 ? (
                     <div className="space-y-4">
                         {log.events.map((event, index) => (
                             <div key={index} className="space-y-3 p-4 border rounded-lg">
@@ -62,7 +48,7 @@ export default function LogPage({
                                         <div className="flex items-center gap-2">
                                             <Badge variant="outline">{event.event}</Badge>
                                             {event.client && (
-                                                <span className="text-sm text-muted-foreground">
+                                                <span className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
                                                     {event.client}
                                                 </span>
                                             )}
@@ -80,7 +66,7 @@ export default function LogPage({
                                             {event.ipAddress && (
                                                 <div>
                                                     <span className="text-muted-foreground">
-                                                        {i18nToString(i18n, "ipAddress" as any) || "IP Address"}:
+                                                        {i18n.msgStr("ip")}:
                                                     </span>
                                                     <Badge variant="secondary" className="ml-2">
                                                         {event.ipAddress}
@@ -98,7 +84,7 @@ export default function LogPage({
                                                     {event.details.map((detail, detailIndex) => (
                                                         <div
                                                             key={detailIndex}
-                                                            className="text-xs bg-muted px-2 py-1 rounded"
+                                                            className="text-xs bg-muted px-2 py-1 rounded [overflow-wrap:anywhere]"
                                                         >
                                                             <span className="font-medium">{detail.key}:</span>{" "}
                                                             <span>{detail.value}</span>

@@ -108,9 +108,9 @@ export function i18nToString(
             }
         }
         
-        // i18n.msg() accepts parameters in object format
+        // i18n.msg() takes the parameters as positional strings
         const result = paramObj !== undefined 
-            ? (i18n.msg as any)(key, paramObj)
+            ? (i18n.msg as any)(key, ...Object.values(paramObj).map(String))
             : (i18n.msg as any)(key);
         
         // If already a string, return directly

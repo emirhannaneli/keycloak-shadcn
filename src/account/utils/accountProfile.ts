@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import Keycloak from "keycloak-js";
+import type { Attribute } from "keycloakify/login/KcContext";
 
 /**
  * Reproduces how the new Account Console (keycloak.v3) handles User Profile data.
@@ -14,6 +15,9 @@ import Keycloak from "keycloak-js";
  *   2. Read the profile + metadata from the Account REST API
  *      (`GET {accountUrl}?userProfileMetadata=true`).
  *   3. Persist changes back through the same REST API (`POST {accountUrl}`).
+ *
+ * The dashboard numbers and the realm's own translations are not in the FreeMarker context
+ * either, so they are loaded along with the profile.
  */
 
 export type UserProfileAttributeMetadata = {
@@ -23,8 +27,14 @@ export type UserProfileAttributeMetadata = {
     readOnly?: boolean;
     multivalued?: boolean;
     group?: string;
-    annotations?: Record<string, unknown>;
-    validators?: Record<string, Record<string, unknown>>;
+    annotations?: Attribute["annotations"] & {
+        // This theme's own annotations, next to Keycloak's
+        "input-type"?: string;
+        inputHelperText?: string;
+        options?: string[];
+        rows?: number;
+    };
+    validators?: Record<string, { options?: string[] }>;
 };
 
 export type AccountProfile = {
@@ -57,9 +67,20 @@ export type SaveResult =
     | { ok: true }
     | { ok: false; errors: AccountFieldError[]; message?: string };
 
+/** A number that could not be loaded is undefined. */
+export type AccountCounts = {
+    sessions?: number;
+    linkedAccounts?: number;
+};
+
 export type AccountProfileState =
     | { status: "loading" }
-    | { status: "ready"; profile: AccountProfile }
+    | {
+          status: "ready";
+          profile: AccountProfile;
+          counts: AccountCounts;
+          realmTexts: Record<string, string>;
+      }
     | { status: "error"; error: string };
 
 export type AccountProfileApi = {
@@ -69,13 +90,70 @@ export type AccountProfileApi = {
 };
 
 /**
- * accountUrl looks like: https://host[/auth]/realms/{realm}/account
+ * accountUrl looks like: https://host[/auth]/realms/{realm}/account[?referrer=...]
  * Derive the auth server base URL and realm so we can init keycloak-js.
  */
-function parseAccountUrl(accountUrl: string): { authServerUrl: string; realm: string } | null {
+function parseAccountUrl(accountUrl: string) {
     const match = accountUrl.match(/^(.*)\/realms\/([^/?#]+)\/account/);
     if (!match) return null;
-    return { authServerUrl: match[1], realm: decodeURIComponent(match[2]) };
+    return { authServerUrl: match[1], realm: decodeURIComponent(match[2]), apiUrl: match[0] };
+}
+
+async function getJson<T>(url: string, token?: string): Promise<T> {
+    const res = await fetch(url, {
+        headers: {
+            Accept: "application/json",
+            ...(token && { Authorization: `Bearer ${token}` })
+        }
+    });
+    if (!res.ok) throw new Error(`${url} responded ${res.status} ${res.statusText}`);
+    return res.json();
+}
+
+const getProfile = (apiUrl: string, token?: string) =>
+    getJson<AccountProfile>(`${apiUrl}/?userProfileMetadata=true`, token);
+
+/**
+ * The translations added in the realm's localization settings. Keycloak merges them with its own
+ * copy of the theme's messages, which lacks this theme's wording, so keep only the merged texts
+ * that `source=true` attributes to the realm.
+ */
+async function getRealmTexts(authServerUrl: string, realm: string, locale: string) {
+    type Text = { key: string; value: string; source?: "REALM" | "THEME" };
+    const url = `${authServerUrl}/resources/${encodeURIComponent(realm)}/account/${locale}`;
+    const [merged, sources] = await Promise.all([
+        getJson<Text[]>(url),
+        getJson<Text[]>(`${url}?source=true`)
+    ]);
+    const id = ({ key, value }: Text) => `${key}=${value}`;
+    const fromRealm = new Set(sources.filter(({ source }) => source === "REALM").map(id));
+    return Object.fromEntries(
+        merged.filter(text => fromRealm.has(id(text))).map(({ key, value }) => [key, value])
+    );
+}
+
+/**
+ * check-sso is a full-page redirect: with account-console disabled, or this page's URL not among
+ * its redirect URIs, the user would be stranded on a Keycloak error page. Keycloak answers this
+ * request with a redirect only when the real one can come back. Sent without cookies, so that it
+ * does not show up as a login in the user's account log.
+ */
+async function canCheckSso(authServerUrl: string, realm: string): Promise<boolean> {
+    const query = new URLSearchParams({
+        client_id: "account-console",
+        redirect_uri: window.location.href,
+        response_type: "code",
+        scope: "openid",
+        prompt: "none",
+        // account-console requires PKCE; without it every call is logged as a LOGIN_ERROR event
+        code_challenge_method: "S256",
+        code_challenge: "0".repeat(43)
+    });
+    const res = await fetch(
+        `${authServerUrl}/realms/${encodeURIComponent(realm)}/protocol/openid-connect/auth?${query}`,
+        { redirect: "manual", credentials: "omit" }
+    );
+    return res.type === "opaqueredirect";
 }
 
 async function parseSaveErrors(res: Response): Promise<SaveResult> {
@@ -88,18 +166,23 @@ async function parseSaveErrors(res: Response): Promise<SaveResult> {
         } else if (Array.isArray(body?.errors)) {
             errors = body.errors as AccountFieldError[];
         } else if (typeof body?.errorMessage === "string") {
-            message = body.errorMessage;
+            errors = [body as AccountFieldError];
         } else if (typeof body?.error === "string") {
             message = body.error;
         }
     } catch {
-        message = `${res.status} ${res.statusText}`;
+        /* not JSON */
     }
+    if (errors.length === 0) message ??= `${res.status} ${res.statusText}`;
     return { ok: false, errors, message };
 }
 
-export function useAccountProfile(params: { accountUrl: string | undefined }): AccountProfileApi {
-    const { accountUrl } = params;
+export function useAccountProfile(params: {
+    /** undefined: do not use the REST API */
+    accountUrl: string | undefined;
+    locale: string;
+}): AccountProfileApi {
+    const { accountUrl, locale } = params;
     const [state, setState] = useState<AccountProfileState>({ status: "loading" });
     const keycloakRef = useRef<Keycloak | null>(null);
 
@@ -111,7 +194,7 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
         };
 
         if (!accountUrl) {
-            fail("No accountUrl available in kcContext.");
+            fail("Not requested: no accountUrl given.");
             return;
         }
         const parsed = parseAccountUrl(accountUrl);
@@ -123,6 +206,12 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
         (async () => {
             let token: string | undefined;
             try {
+                const isReturnFromCheckSso = new URLSearchParams(window.location.hash.slice(1)).has("state");
+                if (!isReturnFromCheckSso && !(await canCheckSso(parsed.authServerUrl, parsed.realm))) {
+                    fail("account-console is disabled or does not accept this page as a redirect URI.");
+                    return;
+                }
+                if (cancelled) return;
                 const keycloak = new Keycloak({
                     url: parsed.authServerUrl,
                     realm: parsed.realm,
@@ -133,7 +222,9 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
                 await keycloak.init({
                     onLoad: "check-sso",
                     pkceMethod: "S256",
-                    responseMode: "query",
+                    // Not "query": Keycloak copies the page's query into every link it renders, and
+                    // sign-out fails with "Invalid redirect uri" when code/state are among them
+                    responseMode: "fragment",
                     checkLoginIframe: false
                 });
                 if (!keycloak.authenticated || !keycloak.token) {
@@ -148,19 +239,25 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
             }
 
             try {
-                const sep = accountUrl.includes("?") ? "&" : "?";
-                const res = await fetch(`${accountUrl}${sep}userProfileMetadata=true`, {
-                    headers: {
-                        Accept: "application/json",
-                        Authorization: `Bearer ${token}`
-                    }
+                const { apiUrl, authServerUrl, realm } = parsed;
+                const optional = <T,>(path: string) =>
+                    getJson<T>(`${apiUrl}/${path}`, token).catch(() => undefined);
+                const [profile, devices, linkedAccounts, realmTexts] = await Promise.all([
+                    getProfile(apiUrl, token),
+                    optional<{ sessions: unknown[] }[]>("sessions/devices"),
+                    optional<{ connected: boolean }[]>("linked-accounts"),
+                    getRealmTexts(authServerUrl, realm, locale).catch(() => ({}))
+                ]);
+                if (cancelled) return;
+                setState({
+                    status: "ready",
+                    profile,
+                    counts: {
+                        sessions: devices?.reduce((sum, device) => sum + device.sessions.length, 0),
+                        linkedAccounts: linkedAccounts?.filter(({ connected }) => connected).length
+                    },
+                    realmTexts
                 });
-                if (!res.ok) {
-                    fail(`Account REST API responded ${res.status} ${res.statusText}`);
-                    return;
-                }
-                const profile = (await res.json()) as AccountProfile;
-                if (!cancelled) setState({ status: "ready", profile });
             } catch (e) {
                 fail(`Account REST API request failed: ${e instanceof Error ? e.message : String(e)}`);
             }
@@ -169,10 +266,11 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
         return () => {
             cancelled = true;
         };
-    }, [accountUrl]);
+    }, [accountUrl, locale]);
 
+    const apiUrl = accountUrl && parseAccountUrl(accountUrl)?.apiUrl;
     const save =
-        state.status === "ready" && keycloakRef.current && accountUrl
+        state.status === "ready" && keycloakRef.current && apiUrl
             ? async (payload: AccountUpdatePayload): Promise<SaveResult> => {
                   const keycloak = keycloakRef.current!;
                   try {
@@ -182,7 +280,7 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
                   }
                   let res: Response;
                   try {
-                      res = await fetch(accountUrl, {
+                      res = await fetch(`${apiUrl}/`, {
                           method: "POST",
                           headers: {
                               "Content-Type": "application/json",
@@ -198,8 +296,11 @@ export function useAccountProfile(params: { accountUrl: string | undefined }): A
                           message: `Network error: ${e instanceof Error ? e.message : String(e)}`
                       };
                   }
-                  if (res.status === 204 || res.ok) return { ok: true };
-                  return parseSaveErrors(res);
+                  if (!res.ok) return parseSaveErrors(res);
+                  // Keycloak may have normalised a value or reset emailVerified
+                  const profile = await getProfile(apiUrl, keycloak.token).catch(() => undefined);
+                  if (profile) setState({ ...state, profile });
+                  return { ok: true };
               }
             : null;
 

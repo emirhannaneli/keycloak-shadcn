@@ -4,7 +4,8 @@ import { KcForm, KcButton, KcCard, KcAlert, KcInput } from "../components";
 import { Label } from "@/components/ui/label";
 import { i18nToString } from "../utils/i18n";
 import { Separator } from "@/components/ui/separator";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
 
 export default function TotpPage({
     kcContext,
@@ -15,28 +16,12 @@ export default function TotpPage({
 
     const { url, messagesPerField, message, totp, mode } = kcContext;
 
-    const title = i18nToString(i18n, "authenticatorTitleHtml" as any) || i18nToString(i18n, "authenticatorTitle" as any) || "Authenticator";
+    const title = i18n.msgStr("authenticatorTitle");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Authenticator";
+        document.title = title;
     }, [title]);
-
-    // Get referrer parameters from URL
-    const [referrerParams, setReferrerParams] = useState<{ referrer?: string; referrer_uri?: string }>({});
-    
-    useEffect(() => {
-        const urlParams = new URLSearchParams(window.location.search);
-        const params: { referrer?: string; referrer_uri?: string } = {};
-        if (urlParams.has("referrer")) {
-            params.referrer = urlParams.get("referrer") || undefined;
-        }
-        if (urlParams.has("referrer_uri")) {
-            params.referrer_uri = urlParams.get("referrer_uri") || undefined;
-        }
-        setReferrerParams(params);
-    }, []);
 
     // If Totp object doesn't exist, show info message but page should open
     // Form is not shown because form doesn't work without totp object
@@ -47,10 +32,10 @@ export default function TotpPage({
             <KcCard
                 kcContext={kcContext}
                 title={title}
-                className="w-full max-w-3xl"
+                className="w-full max-w-3xl mx-auto"
             >
                 <p className="text-muted-foreground text-center py-8">
-                    {i18nToString(i18n, "totpNotAvailable" as any) || "TOTP authenticator is not available. Please contact your administrator."}
+                    {i18n.msgStr("totpNotAvailable")}
                 </p>
             </KcCard>
         );
@@ -60,21 +45,14 @@ export default function TotpPage({
     const isTotpEnabled = totp.enabled === true;
     const hasCredentials = totp.otpCredentials && Array.isArray(totp.otpCredentials) && totp.otpCredentials.length > 0;
     const supportedApplications = totp.supportedApplications || [];
-    const policy = totp.policy || {};
-
-    // Filter message: don't show "removed" messages if TOTP setup hasn't been done
-    const shouldShowMessage = message && (
-        isTotpEnabled || 
-        !message.summary?.toLowerCase().includes("removed")
-    );
 
     return (
         <KcCard
                 kcContext={kcContext}
                 title={title}
-                className="w-full max-w-3xl"
+                className="w-full max-w-3xl mx-auto"
             >
-                {shouldShowMessage && <KcAlert message={message} className="mb-4" />}
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                 {/* Current TOTP Credentials List */}
                 {isTotpEnabled && hasCredentials && (
@@ -87,7 +65,12 @@ export default function TotpPage({
                                 key={credential.id}
                                 className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-3 border rounded-lg"
                             >
-                                <span>{credential.userLabel || i18nToString(i18n, "authenticator") || "Authenticator"}</span>
+                                <div className="min-w-0 [overflow-wrap:anywhere]">
+                                    <span>{credential.userLabel || i18nToString(i18n, "authenticator") || "Authenticator"}</span>
+                                    {totp.otpCredentials.length > 1 && (
+                                        <p className="text-xs text-muted-foreground">{credential.id}</p>
+                                    )}
+                                </div>
                                 {url.totpUrl && (
                                 <KcForm
                                     action={url.totpUrl}
@@ -96,12 +79,6 @@ export default function TotpPage({
                                     <input type="hidden" name="stateChecker" value={kcContext.stateChecker} />
                                     <input type="hidden" name="submitAction" value="Delete" />
                                     <input type="hidden" name="credentialId" value={credential.id} />
-                                    {referrerParams.referrer && (
-                                        <input type="hidden" name="referrer" value={referrerParams.referrer} />
-                                    )}
-                                    {referrerParams.referrer_uri && (
-                                        <input type="hidden" name="referrer_uri" value={referrerParams.referrer_uri} />
-                                    )}
                                     <KcButton
                                         kcContext={kcContext}
                                         type="submit"
@@ -125,28 +102,15 @@ export default function TotpPage({
                         {supportedApplications.length > 0 && (
                             <div className="space-y-2">
                                 <Label className="text-base font-semibold">
-                                    {i18nToString(i18n, "totpAppAvailable" as any) || "Available Applications"}
+                                    {i18n.msg("totpStep1")}
                                 </Label>
                                 <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground ml-4">
                                     {supportedApplications.map((app, index) => (
                                         <li key={index}>
-                                            {i18nToString(i18n, app as any) || app}
+                                            {i18n.advancedMsgStr(app)}
                                         </li>
                                     ))}
                                 </ul>
-                            </div>
-                        )}
-
-                        {/* Policy Information */}
-                        {policy.type && (
-                            <div className="space-y-2">
-                                <Label className="text-base font-semibold">
-                                    {i18nToString(i18n, "totpPolicyType" as any) || "Policy Type"}
-                                </Label>
-                                <p className="text-sm text-muted-foreground">
-                                    {policy.type}
-                                    {policy.algorithm && ` - ${policy.algorithm}`}
-                                </p>
                             </div>
                         )}
 
@@ -158,7 +122,7 @@ export default function TotpPage({
                                         {i18nToString(i18n, "totpScanBarcode" as any) || "Scan QR Code"}
                                     </Label>
                                     <p className="text-sm text-muted-foreground">
-                                        {i18nToString(i18n, "totpScanBarcodeDescription" as any) || "Scan this QR code with your authenticator app"}
+                                        {i18n.msgStr("totpStep2")}
                                     </p>
                                 </div>
                                 <div className="flex justify-center">
@@ -189,11 +153,30 @@ export default function TotpPage({
                                         {i18nToString(i18n, "totpSecret" as any) || "TOTP Secret"}
                                     </Label>
                                     <p className="text-sm text-muted-foreground">
-                                        {i18nToString(i18n, "totpManualEntryDescription" as any) || "Enter this code manually in your authenticator app"}
+                                        {i18n.msgStr("totpManualStep2")}
                                     </p>
                                     <div className="p-4 bg-muted rounded-lg font-mono text-center text-lg break-all">
                                         {totp.totpSecretEncoded}
                                     </div>
+                                </div>
+                                <div className="space-y-1 text-sm text-muted-foreground">
+                                    <p>{i18n.msgStr("totpManualStep3")}</p>
+                                    <ul className="list-disc list-inside space-y-1 ml-4">
+                                        <li>
+                                            {i18n.msgStr("totpType")}: {i18n.msgStr(`totp.${totp.policy.type}`)}
+                                        </li>
+                                        <li>
+                                            {i18n.msgStr("totpAlgorithm")}: {totp.policy.getAlgorithmKey()}
+                                        </li>
+                                        <li>
+                                            {i18n.msgStr("totpDigits")}: {totp.policy.digits}
+                                        </li>
+                                        <li>
+                                            {totp.policy.type === "totp"
+                                                ? `${i18n.msgStr("totpInterval")}: ${totp.policy.period}`
+                                                : `${i18n.msgStr("totpCounter")}: ${totp.policy.initialCounter}`}
+                                        </li>
+                                    </ul>
                                 </div>
                                 {totp.qrUrl && (
                                     <div className="text-center">
@@ -216,23 +199,19 @@ export default function TotpPage({
                             id="kc-totp-settings-form"
                         >
                             <input type="hidden" name="stateChecker" value={kcContext.stateChecker} />
-                            <input type="hidden" name="submitAction" value="Save" />
                             {totp.totpSecret && (
                                 <input type="hidden" name="totpSecret" value={totp.totpSecret} />
                             )}
-                            {referrerParams.referrer && (
-                                <input type="hidden" name="referrer" value={referrerParams.referrer} />
-                            )}
-                            {referrerParams.referrer_uri && (
-                                <input type="hidden" name="referrer_uri" value={referrerParams.referrer_uri} />
-                            )}
+                            <div className="mb-4 text-sm text-muted-foreground">
+                                <span className="text-destructive">*</span> {i18n.msgStr("requiredFields")}
+                            </div>
                             <div className="space-y-4">
                                 <div className="space-y-2">
                                     <Label htmlFor="totp">
-                                        {i18nToString(i18n, "totpOneTime" as any) || "One-time Code"}
+                                        {i18n.msgStr("authenticatorCode")} <span className="text-destructive">*</span>
                                     </Label>
                                     <p className="text-xs text-muted-foreground">
-                                        {i18nToString(i18n, "totpOneTimeDescription" as any) || "Enter the code from your authenticator app"}
+                                        {i18n.msgStr("totpStep3")}
                                     </p>
                                     <KcInput
                                         kcContext={kcContext}
@@ -256,18 +235,22 @@ export default function TotpPage({
                                         }
                                     />
                                     {messagesPerField.existsError("totp") && (
-                                        <span id="totp-error" className="text-sm text-destructive">
-                                            {messagesPerField.get("totp")}
-                                        </span>
+                                        <span
+                                            id="totp-error"
+                                            className="text-sm text-destructive"
+                                            aria-live="polite"
+                                            dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.get("totp")) }}
+                                        />
                                     )}
                                 </div>
 
                                 <div className="space-y-2">
                                     <Label htmlFor="userLabel">
                                         {i18nToString(i18n, "totpDeviceName") || "Device Name"}
+                                        {hasCredentials && <span className="text-destructive"> *</span>}
                                     </Label>
                                     <p className="text-xs text-muted-foreground">
-                                        {i18nToString(i18n, "totpDeviceNameDescription" as any) || "Give a name to this device for easy identification"}
+                                        {i18n.msgStr("totpStep3DeviceName")}
                                     </p>
                                     <KcInput
                                         kcContext={kcContext}
@@ -275,16 +258,47 @@ export default function TotpPage({
                                         name="userLabel"
                                         type="text"
                                         autoComplete="off"
+                                        aria-invalid={messagesPerField.existsError("userLabel")}
+                                        aria-describedby={
+                                            messagesPerField.existsError("userLabel")
+                                                ? "userLabel-error"
+                                                : undefined
+                                        }
+                                        className={
+                                            messagesPerField.existsError("userLabel")
+                                                ? "border-destructive"
+                                                : ""
+                                        }
                                     />
+                                    {messagesPerField.existsError("userLabel") && (
+                                        <span
+                                            id="userLabel-error"
+                                            className="text-sm text-destructive"
+                                            aria-live="polite"
+                                            dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.get("userLabel")) }}
+                                        />
+                                    )}
                                 </div>
 
-                                <div className="mt-6">
+                                <div className="mt-6 flex gap-3">
                                     <KcButton
                                         kcContext={kcContext}
                                         type="submit"
-                                        className="w-full"
+                                        name="submitAction"
+                                        value="Save"
+                                        className="flex-1"
                                     >
-                                        {i18nToString(i18n, "doSubmit" as any) || "Submit"}
+                                        {i18n.msgStr("doSave")}
+                                    </KcButton>
+                                    <KcButton
+                                        kcContext={kcContext}
+                                        type="submit"
+                                        name="submitAction"
+                                        value="Cancel"
+                                        variant="outline"
+                                        formNoValidate
+                                    >
+                                        {i18n.msgStr("doCancel")}
                                     </KcButton>
                                 </div>
                             </div>

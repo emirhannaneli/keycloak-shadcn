@@ -11,6 +11,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
 
 export default function LoginResetOtpPage({
     kcContext,
@@ -23,6 +24,7 @@ export default function LoginResetOtpPage({
 
     const userOtpCredentials = configuredOtpCredentials?.userOtpCredentials ?? [];
     const selectedCredentialId = configuredOtpCredentials?.selectedCredentialId;
+    const hasError = messagesPerField.existsError("totp");
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
@@ -31,7 +33,7 @@ export default function LoginResetOtpPage({
                 title={i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && !hasError && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                 <div className="flex items-center justify-center mb-6">
                     <Smartphone className="h-12 w-12 text-primary" />
@@ -43,13 +45,20 @@ export default function LoginResetOtpPage({
                     id="kc-reset-otp-form"
                 >
                     <div className="space-y-4">
+                        <p id="kc-otp-reset-form-description" className="text-sm text-muted-foreground">
+                            {i18n.msg("otp-reset-description")}
+                        </p>
+
                         {userOtpCredentials.length > 0 && (
                             <div className="space-y-2">
                                 <Select
                                     name="selectedCredentialId"
                                     defaultValue={selectedCredentialId}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger
+                                        aria-label={i18n.msgStr("loginTotpDeviceName")}
+                                        aria-describedby="kc-otp-reset-form-description"
+                                    >
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -60,12 +69,15 @@ export default function LoginResetOtpPage({
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                {messagesPerField.existsError("totp") && (
-                                    <span className="text-sm text-destructive">
-                                        {messagesPerField.getFirstError("totp")}
-                                    </span>
-                                )}
                             </div>
+                        )}
+
+                        {hasError && (
+                            <span
+                                className="text-sm text-destructive"
+                                aria-live="polite"
+                                dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.getFirstError("totp")) }}
+                            />
                         )}
 
                         <Separator />
@@ -74,8 +86,6 @@ export default function LoginResetOtpPage({
                             <KcButton
                                 kcContext={kcContext}
                                 type="submit"
-                                name="submitAction"
-                                value="Reset"
                                 variant="destructive"
                                 className="w-full"
                             >
@@ -89,5 +99,3 @@ export default function LoginResetOtpPage({
         </div>
     );
 }
-
-

@@ -1,6 +1,6 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcCard, KcButton, KcForm } from "../components";
+import { KcCard, KcButton, KcForm, KcAlert } from "../components";
 import { i18nToString } from "../utils/i18n";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -13,14 +13,13 @@ export default function SessionsPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, sessions } = kcContext;
+    const { url, message, sessions } = kcContext;
 
-    const title = i18nToString(i18n, "sessionsTitleHtml" as any) || i18nToString(i18n, "sessionsTitle" as any) || "Sessions";
+    const title = i18n.msgStr("sessions");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Sessions";
+        document.title = title;
     }, [title]);
 
     const formatDate = (dateString: string) => {
@@ -38,6 +37,8 @@ export default function SessionsPage({
                 title={title}
                 className="w-full max-w-4xl"
             >
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
+
                 {sessions?.sessions && sessions.sessions.length > 0 ? (
                     <div className="space-y-4">
                         {sessions.sessions.map((session, index) => (
@@ -46,7 +47,7 @@ export default function SessionsPage({
                                     <div className="space-y-2 flex-1">
                                         <div className="flex items-center gap-2">
                                             <span className="text-sm font-medium">
-                                                {i18nToString(i18n, "ipAddress" as any) || "IP Address"}:
+                                                {i18n.msgStr("ip")}:
                                             </span>
                                             <Badge variant="outline">{session.ipAddress}</Badge>
                                         </div>
@@ -111,12 +112,10 @@ export default function SessionsPage({
                                 <KcButton
                                     kcContext={kcContext}
                                     type="submit"
-                                    name="logout"
-                                    value="true"
                                     variant="destructive"
                                     className="w-full"
                                 >
-                                    {i18nToString(i18n, "doLogoutAllSessions" as any) || "Logout All Sessions"}
+                                    {i18n.msgStr("doLogOutAllSessions")}
                                 </KcButton>
                             </KcForm>
                         )}

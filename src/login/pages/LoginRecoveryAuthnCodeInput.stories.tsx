@@ -15,3 +15,17 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
     render: () => <KcPageStory />
 };
+
+export const WithError: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                recoveryAuthnCodesInputBean: { codeNumber: 3 },
+                messagesPerField: {
+                    existsError: (field: string) => field === "recoveryCodeInput",
+                    get: () => "Invalid recovery code"
+                }
+            }}
+        />
+    )
+};

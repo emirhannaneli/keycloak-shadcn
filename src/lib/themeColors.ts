@@ -26,3 +26,23 @@ export function hexToHslTuple(hex: string): string | null {
     }
     return `${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
 }
+
+/** WCAG relative luminance of "#RRGGBB". */
+function luminance(hex: string): number {
+    const [r, g, b] = [1, 3, 5].map(i => {
+        const c = parseInt(hex.trim().slice(i, i + 2), 16) / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** WCAG contrast ratio (1 to 21) of two "#RRGGBB" colours. */
+export function contrastRatio(a: string, b: string): number {
+    const [dark, light] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+    return (light + 0.05) / (dark + 0.05);
+}
+
+/** Black or white as an HSL tuple, whichever is easier to read on the given colour. */
+export function readableForeground(hex: string): string {
+    return contrastRatio(hex, "#000000") >= contrastRatio(hex, "#ffffff") ? "0 0% 0%" : "0 0% 100%";
+}

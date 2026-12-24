@@ -1,7 +1,6 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
 import { Link2 } from "lucide-react";
 
 export default function LoginIdpLinkConfirmOverridePage({
@@ -11,29 +10,27 @@ export default function LoginIdpLinkConfirmOverridePage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, message, idpDisplayName, realm } = kcContext;
+    const { url, message, idpDisplayName } = kcContext;
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
+                title={i18n.msgStr("confirmOverrideIdpTitle")}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && <KcAlert kcContext={kcContext} message={message} className="mb-6" />}
 
                 <div className="flex items-center justify-center mb-6">
                     <Link2 className="h-16 w-16 text-primary" />
                 </div>
 
-                <div className="text-center mb-6">
-                    <p className="text-sm text-muted-foreground mb-2">
-                        {i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
-                    </p>
-                    {idpDisplayName && (
-                        <p className="font-medium text-foreground">{idpDisplayName}</p>
-                    )}
-                </div>
+                <p className="pb-4 text-sm">
+                    {i18n.msg("pageExpiredMsg1")}{" "}
+                    <a id="loginRestartLink" href={url.loginRestartFlowUrl} className="text-primary underline">
+                        {i18n.msg("doClickHere")}
+                    </a>
+                </p>
 
                 <KcForm
                     action={url.loginAction}
@@ -44,21 +41,11 @@ export default function LoginIdpLinkConfirmOverridePage({
                         <KcButton
                             kcContext={kcContext}
                             type="submit"
-                            name="action"
-                            value="linkAccount"
-                            className="w-full"
+                            name="submitAction"
+                            value="confirmOverride"
+                            className="w-full h-auto whitespace-normal"
                         >
-                            {i18nToString(i18n, "doContinue")}
-                        </KcButton>
-                        <KcButton
-                            kcContext={kcContext}
-                            type="submit"
-                            name="action"
-                            value="cancel"
-                            variant="outline"
-                            className="w-full"
-                        >
-                            {i18nToString(i18n, "doCancel")}
+                            {i18n.msg("confirmOverrideIdpContinue", idpDisplayName)}
                         </KcButton>
                     </div>
                 </KcForm>

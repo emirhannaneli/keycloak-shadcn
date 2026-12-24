@@ -1,13 +1,15 @@
 import { type KcContext } from "../KcContext";
-import { useI18n } from "../i18n";
-import { KcForm, KcButton, KcCard, KcAlert, KcInput } from "../components";
+import { type I18n, useI18n } from "../i18n";
+import { KcForm, KcButton, KcCard, KcAlert } from "../components";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { i18nToString } from "../utils/i18n";
 import { Logo } from "@/components/Logo";
-import { Suspense, lazy, useEffect, useMemo } from "react";
-import { 
-    type LucideIcon
-} from "lucide-react";
-import React from "react";
+import { Suspense, lazy, useEffect, useLayoutEffect, useState } from "react";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
+import { getKcClsx } from "keycloakify/login/lib/kcClsx";
+import type { UserProfileFormFieldsProps } from "keycloakify/login/UserProfileFormFieldsProps";
+import { SocialProviders } from "./LoginPage";
 import { keycloakThemeConfig } from "config";
 import { useThemeConfigContext } from "@/lib/themeConfigContext";
 
@@ -15,103 +17,31 @@ const UserProfileFormFields = lazy(
     () => import("keycloakify/login/UserProfileFormFields")
 );
 
-// Google SVG ikonu - img/social/google.svg
-const GoogleIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/google.svg")} alt="Google" className={className} />
-);
+const { kcClsx } = getKcClsx({
+    doUseDefaultCss: false,
+    classes: {
+        kcInputErrorMessageClass: "text-sm text-destructive",
+        kcInputGroup: "relative [&_input[type]]:!pe-9",
+        kcFormPasswordVisibilityButtonClass:
+            "absolute end-0 top-0 flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:text-accent-foreground",
+        // UserProfileFormFields renders an empty <i>, so lucide's eye and eye-off have to be CSS masks
+        kcFormPasswordVisibilityIconShow: `h-4 w-4 bg-current [mask-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M2.062%2012.348a1%201%200%200%201%200-.696%2010.75%2010.75%200%200%201%2019.876%200%201%201%200%200%201%200%20.696%2010.75%2010.75%200%200%201-19.876%200'/%3E%3Ccircle%20cx='12'%20cy='12'%20r='3'/%3E%3C/svg%3E")]`,
+        kcFormPasswordVisibilityIconHide: `h-4 w-4 bg-current [mask-image:url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M10.733%205.076a10.744%2010.744%200%200%201%2011.205%206.575%201%201%200%200%201%200%20.696%2010.747%2010.747%200%200%201-1.444%202.49M14.084%2014.158a3%203%200%200%201-4.242-4.242M17.479%2017.499a10.75%2010.75%200%200%201-15.417-5.151%201%201%200%200%201%200-.696%2010.75%2010.75%200%200%201%204.446-5.143M2%202l20%2020'/%3E%3C/svg%3E")]`,
+    },
+});
 
-// Microsoft SVG ikonu - img/social/microsoft.svg
-const MicrosoftIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/microsoft.svg")} alt="Microsoft" className={className} />
-);
-
-// Facebook SVG ikonu - img/social/facebook.svg
-const FacebookIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/facebook.svg")} alt="Facebook" className={className} />
-);
-
-// Instagram SVG ikonu - img/social/instagram.svg
-const InstagramIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/instagram.svg")} alt="Instagram" className={className} />
-);
-
-// Twitter/X SVG ikonu - img/social/x.svg (koyu temada invert filtresi)
-const TwitterIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img 
-        src={resourcePath("img/social/x.svg")} 
-        alt="X (Twitter)" 
-        className={`${className} dark:invert`} 
-    />
-);
-
-// LinkedIn SVG ikonu - img/social/linkedin.svg
-const LinkedinIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/linkedin.svg")} alt="LinkedIn" className={className} />
-);
-
-// GitHub SVG ikonu - img/social/github.svg (koyu temada invert filtresi)
-const GithubIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img 
-        src={resourcePath("img/social/github.svg")} 
-        alt="GitHub" 
-        className={`${className} dark:invert`} 
-    />
-);
-
-// GitLab SVG ikonu - img/social/gitlab.svg
-const GitlabIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/gitlab.svg")} alt="GitLab" className={className} />
-);
-
-// Bitbucket SVG ikonu - img/social/bitbucket.svg
-const BitbucketIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/bitbucket.svg")} alt="Bitbucket" className={className} />
-);
-
-// PayPal SVG ikonu - img/social/paypal.svg
-const PayPalIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/paypal.svg")} alt="PayPal" className={className} />
-);
-
-// StackOverflow SVG ikonu - img/social/stackoverflow.svg
-const StackOverflowIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/stackoverflow.svg")} alt="StackOverflow" className={className} />
-);
-
-// OpenShift SVG ikonu - img/social/openshift.svg
-const OpenShiftIcon = ({ className, resourcePath }: { className?: string; resourcePath: (path: string) => string }) => (
-    <img src={resourcePath("img/social/openshift.svg")} alt="OpenShift" className={className} />
-);
-
-// Icon mapping by Provider ID
-function getProviderIcon(providerId: string | undefined, resourcePath: (path: string) => string): React.ComponentType<{ className?: string }> | LucideIcon | null {
-    if (!providerId) return null;
-    
-    const iconMap: Record<string, React.ComponentType<{ className?: string; resourcePath: (path: string) => string }> | LucideIcon> = {
-        google: GoogleIcon,
-        facebook: FacebookIcon,
-        instagram: InstagramIcon,
-        twitter: TwitterIcon,
-        linkedin: LinkedinIcon,
-        github: GithubIcon,
-        gitlab: GitlabIcon,
-        bitbucket: BitbucketIcon,
-        microsoft: MicrosoftIcon,
-        openshift: OpenShiftIcon,
-        paypal: PayPalIcon,
-        stackoverflow: StackOverflowIcon,
-    };
-    
-    const normalizedId = providerId.toLowerCase();
-    const IconComponent = iconMap[normalizedId];
-    if (!IconComponent) return null;
-    
-    // If IconComponent is a function, wrap it with resourcePath
-    if (typeof IconComponent === 'function') {
-        return (props: { className?: string }) => <IconComponent {...props} resourcePath={resourcePath} />;
-    }
-    
-    return IconComponent;
+/** User profile fields in this theme's look, also used by the profile update and review pages. */
+export function ProfileFields(
+    props: Pick<UserProfileFormFieldsProps<KcContext, I18n>, "kcContext" | "i18n" | "onIsFormSubmittableValueChange">
+) {
+    return (
+        <Suspense>
+            <p className="mb-4 text-xs text-muted-foreground">* {props.i18n.msgStr("requiredFields")}</p>
+            <div className="space-y-4">
+                <UserProfileFormFields {...props} kcClsx={kcClsx} doMakeUserConfirmPassword={true} />
+            </div>
+        </Suspense>
+    );
 }
 
 export default function RegisterPage({ kcContext }: { kcContext: Extract<KcContext, { pageId: "register.ftl" }> }) {
@@ -123,11 +53,31 @@ export default function RegisterPage({ kcContext }: { kcContext: Extract<KcConte
         url,
         messagesPerField,
         message,
+        messageHeader,
         social,
         themeName,
-    } = kcContext as any;
+        recaptchaRequired,
+        recaptchaVisible,
+        recaptchaSiteKey,
+        recaptchaAction,
+        termsAcceptanceRequired,
+        // Keycloakify's type for this page leaves out `social`
+    } = kcContext as typeof kcContext & Pick<Extract<KcContext, { pageId: "login.ftl" }>, "social">;
 
-    const title = i18nToString(i18n, "registerTitle");
+    const [isFormSubmittable, setIsFormSubmittable] = useState(false);
+    const [areTermsAccepted, setAreTermsAccepted] = useState(false);
+    const hasTermsError = messagesPerField.existsError("termsAccepted");
+    const isRecaptchaInvisible = recaptchaRequired && !recaptchaVisible && recaptchaAction !== undefined;
+
+    // reCAPTCHA finds this callback by its name in data-callback
+    useLayoutEffect(() => {
+        Object.assign(window, {
+            onSubmitRecaptcha: () =>
+                document.querySelector<HTMLFormElement>("#kc-register-form")?.requestSubmit(),
+        });
+    }, []);
+
+    const title = messageHeader !== undefined ? i18n.advancedMsgStr(messageHeader) : i18nToString(i18n, "registerTitle");
 
     // Set document title
     useEffect(() => {
@@ -135,58 +85,11 @@ export default function RegisterPage({ kcContext }: { kcContext: Extract<KcConte
         document.title = titleText || "Register";
     }, [title]);
 
-    // Memoize inputComponent
-    const inputComponent = useMemo(() => {
-        return (props: any) => {
-            // Get all props from UserProfileFormFields
-            const { 
-                value, 
-                defaultValue, 
-                name,
-                id,
-                type,
-                autoComplete,
-                autoFocus,
-                disabled,
-                required,
-                tabIndex,
-                className: propsClassName,
-                ...restProps 
-            } = props;
-            
-            // If value exists, controlled component, otherwise uncontrolled
-            const inputValue = value !== undefined && value !== null
-                ? { value }
-                : { defaultValue: value ?? defaultValue ?? "" };
-            
-            return (
-                <KcInput
-                    {...restProps}
-                    kcContext={kcContext}
-                    name={name}
-                    id={id || name}
-                    type={type || "text"}
-                    autoComplete={autoComplete}
-                    autoFocus={autoFocus}
-                    disabled={disabled}
-                    required={required}
-                    tabIndex={tabIndex}
-                    {...inputValue}
-                    className={
-                        messagesPerField.existsError(name)
-                            ? `border-destructive ${propsClassName || ""}`
-                            : propsClassName || ""
-                    }
-                />
-            );
-        };
-    }, [kcContext, messagesPerField]);
-
     // Path for static files in production build with Keycloakify
     const getResourcePath = (path: string) => {
-        // In development, use keycloakify-dev-resources
+        // In development, public/ is served from the root
         if (import.meta.env.DEV) {
-            return `/keycloakify-dev-resources/login/${path}`;
+            return `/${path}`;
         }
         // In production, Keycloak's resources path
         // Based on favicon path: /resources/6k3sb/login/keycloak-shadcn/dist/favicon-32x32.png
@@ -225,107 +128,89 @@ export default function RegisterPage({ kcContext }: { kcContext: Extract<KcConte
                 </div>
                 
                 <KcCard kcContext={kcContext} title={title} className="w-full">
-                    {message && <KcAlert message={message} className="mb-4" />}
+                    {message && messagesPerField.exists("global") && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                     <KcForm
                         action={url.registrationAction}
                         method="post"
                         id="kc-register-form"
                     >
-                        <Suspense>
-                            <div className="space-y-4 [&>div:has(input[name='password-confirm'])]:mt-0 [&>div:has(input[id='password-confirm'])]:mt-0 [&>div:has(input[name='password'])+div:has(input[name='password-confirm'])]:mt-0 [&>div:has(input[id='password'])+div:has(input[id='password-confirm'])]:mt-0">
-                                <UserProfileFormFields
-                                    {...({
-                                        kcContext,
-                                        i18n,
-                                        kcClsx: () => "",
-                                        doMakeUserConfirmPassword: true,
-                                        onIsFormSubmittableValueChange: () => {},
-                                        inputComponent,
-                                        BeforeField: () => null,
-                                        AfterField: ({ attribute }: { attribute: any }) => {
-                                            const error = messagesPerField.existsError(attribute.name)
-                                                ? messagesPerField.getFirstError(attribute.name)
-                                                : undefined;
+                        <ProfileFields
+                            kcContext={kcContext}
+                            i18n={i18n}
+                            onIsFormSubmittableValueChange={setIsFormSubmittable}
+                        />
 
-                                            if (!error) return null;
-
-                                            return (
-                                                <div className="mt-1">
-                                                    <span className="text-sm text-destructive">{error}</span>
-                                                </div>
-                                            );
-                                        },
-                                    } as any)}
-                                />
+                        {termsAcceptanceRequired && (
+                            <div className="mt-6 space-y-2 text-sm">
+                                <p className="font-medium">{i18n.msg("termsTitle")}</p>
+                                <div id="kc-registration-terms-text" className="[&_a]:text-primary [&_a]:underline">
+                                    {i18n.msg("termsText")}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Checkbox
+                                        id="termsAccepted"
+                                        name="termsAccepted"
+                                        checked={areTermsAccepted}
+                                        onCheckedChange={(checked) => setAreTermsAccepted(checked === true)}
+                                        aria-invalid={hasTermsError}
+                                        aria-describedby={hasTermsError ? "input-error-terms-accepted" : undefined}
+                                    />
+                                    <Label htmlFor="termsAccepted">{i18n.msg("acceptTerms")}</Label>
+                                </div>
+                                {hasTermsError && (
+                                    <span
+                                        id="input-error-terms-accepted"
+                                        className="text-destructive"
+                                        aria-live="polite"
+                                        dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.get("termsAccepted")) }}
+                                    />
+                                )}
                             </div>
-                        </Suspense>
+                        )}
+
+                        {recaptchaRequired && !isRecaptchaInvisible && (
+                            <div
+                                className="g-recaptcha mt-6"
+                                data-size="compact"
+                                data-sitekey={recaptchaSiteKey}
+                                data-action={recaptchaAction}
+                            />
+                        )}
 
                         <div className="mt-6 space-y-4">
-                            <KcButton
-                                kcContext={kcContext}
-                                type="submit"
-                                className="w-full"
-                            >
-                                {i18nToString(i18n, "doRegister")}
-                            </KcButton>
+                            {isRecaptchaInvisible ? (
+                                <KcButton
+                                    kcContext={kcContext}
+                                    type="submit"
+                                    className="g-recaptcha w-full"
+                                    data-sitekey={recaptchaSiteKey}
+                                    data-callback="onSubmitRecaptcha"
+                                    data-action={recaptchaAction}
+                                >
+                                    {i18nToString(i18n, "doRegister")}
+                                </KcButton>
+                            ) : (
+                                <KcButton
+                                    kcContext={kcContext}
+                                    type="submit"
+                                    className="w-full"
+                                    disabled={!isFormSubmittable || (termsAcceptanceRequired && !areTermsAccepted)}
+                                >
+                                    {i18nToString(i18n, "doRegister")}
+                                </KcButton>
+                            )}
                         </div>
                     </KcForm>
 
-                    {social?.providers !== undefined && social.providers.length > 0 && (
-                        <div className="mt-6">
-                            <div className="relative">
-                                <div className="absolute inset-0 flex items-center">
-                                    <span className="w-full border-t" />
-                                </div>
-                                <div className="relative flex justify-center text-xs uppercase">
-                                    <span className="bg-card px-2 text-muted-foreground">
-                                        {i18nToString(i18n, "identity-provider-login-label")}
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="mt-6 flex flex-wrap justify-center gap-3">
-                                {social.providers.map((p: any) => {
-                                    const Icon = getProviderIcon(p.providerId, getResourcePath);
-                                    return (
-                                        <KcButton
-                                            key={p.alias}
-                                            kcContext={kcContext}
-                                            type="button"
-                                            variant="outline"
-                                            className="h-12 w-12 p-0 flex items-center justify-center"
-                                            onClick={() => {
-                                                window.location.href = p.loginUrl;
-                                            }}
-                                            title={p.displayName}
-                                            aria-label={p.displayName}
-                                        >
-                                            {Icon ? (
-                                                typeof Icon === 'function' ? (
-                                                    <Icon className="h-6 w-6" />
-                                                ) : (
-                                                    React.createElement(Icon, { className: "h-6 w-6" })
-                                                )
-                                            ) : (
-                                                <span className="text-xs truncate px-1">{p.displayName}</span>
-                                            )}
-                                        </KcButton>
-                                    );
-                                })}
-                            </div>
-                        </div>
-                    )}
+                    <SocialProviders i18n={i18n} social={social} />
 
                     <div className="mt-6 text-center text-sm">
-                        <span className="text-muted-foreground">
-                            {i18nToString(i18n, "noAccount")}{" "}
-                        </span>
                         <a
                             href={url.loginUrl}
                             className="text-primary underline-offset-4 hover:underline"
                         >
-                            {i18nToString(i18n, "doLogIn")}
+                            {i18n.msg("backToLogin")}
                         </a>
                     </div>
                 </KcCard>
@@ -333,4 +218,3 @@ export default function RegisterPage({ kcContext }: { kcContext: Extract<KcConte
         </div>
     );
 }
-

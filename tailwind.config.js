@@ -8,6 +8,17 @@ export default {
     ],
     theme: {
         extend: {
+            // Text needs more contrast than fills; see --primary-text and --destructive-text
+            textColor: {
+                primary: {
+                    DEFAULT: "hsl(var(--primary-text, var(--primary)))",
+                    foreground: "hsl(var(--primary-foreground))",
+                },
+                destructive: {
+                    DEFAULT: "hsl(var(--destructive-text, var(--destructive)))",
+                    foreground: "hsl(var(--destructive-foreground))",
+                },
+            },
             borderRadius: {
                 lg: "var(--radius)",
                 md: "calc(var(--radius) - 2px)",

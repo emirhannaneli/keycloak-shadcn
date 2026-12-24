@@ -50,6 +50,10 @@ public class ThemeConfigUiTabProviderFactory
     private static final String KEY_LOGO_H_LOGIN = "logoHeightLogin";
     private static final String KEY_LOGO_H_ACCOUNT = "logoHeightAccount";
 
+    // Account console navbar layout. Keep in sync with src/account/utils/accountNavbar.ts
+    private static final String KEY_ACCOUNT_NAVBAR = "accountNavbar";
+    private static final List<String> ACCOUNT_NAVBARS = List.of("floating", "topbar", "sidebar");
+
     private static final Pattern HEX_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final Pattern POSITIVE_INT = Pattern.compile("^[1-9][0-9]{0,3}$");
 
@@ -136,6 +140,11 @@ public class ThemeConfigUiTabProviderFactory
                 "Logo height on Account console. Default: 48. Leave blank for default.",
                 ProviderConfigProperty.STRING_TYPE, null));
 
+        props.add(new ProviderConfigProperty(
+                KEY_ACCOUNT_NAVBAR, "Account navbar",
+                "Navigation layout of the Account console: floating icon bar, full-width top bar, or left sidebar.",
+                ProviderConfigProperty.LIST_TYPE, ACCOUNT_NAVBARS.get(0), ACCOUNT_NAVBARS.toArray(String[]::new)));
+
         return props;
     }
 
@@ -156,6 +165,11 @@ public class ThemeConfigUiTabProviderFactory
 
         validatePositiveInt(component, KEY_LOGO_H_LOGIN, "Login logo height (px)");
         validatePositiveInt(component, KEY_LOGO_H_ACCOUNT, "Account logo height (px)");
+
+        String navbar = component.getConfig().getFirst(KEY_ACCOUNT_NAVBAR);
+        if (navbar != null && !navbar.isBlank() && !ACCOUNT_NAVBARS.contains(navbar.trim())) {
+            throw new ComponentValidationException("'Account navbar' must be one of " + ACCOUNT_NAVBARS + ".");
+        }
     }
 
     private void validateUrl(ComponentModel component, String key, String label) throws ComponentValidationException {
@@ -202,36 +216,40 @@ public class ThemeConfigUiTabProviderFactory
 
     @Override
     public void onCreate(KeycloakSession session, RealmModel realm, ComponentModel component) {
-        syncToRealmAttributes(realm, component);
+        syncToRealmAttributes(realm, null, component);
     }
 
     @Override
     public void onUpdate(KeycloakSession session, RealmModel realm, ComponentModel oldComponent, ComponentModel component) {
-        syncToRealmAttributes(realm, component);
+        syncToRealmAttributes(realm, oldComponent, component);
     }
 
-    private void syncToRealmAttributes(RealmModel realm, ComponentModel component) {
-        syncOne(realm, component, KEY_LOGO_LIGHT);
-        syncOne(realm, component, KEY_LOGO_DARK);
-        syncOne(realm, component, KEY_FAVICON);
+    private void syncToRealmAttributes(RealmModel realm, ComponentModel oldComponent, ComponentModel component) {
+        syncOne(realm, oldComponent, component, KEY_LOGO_LIGHT);
+        syncOne(realm, oldComponent, component, KEY_LOGO_DARK);
+        syncOne(realm, oldComponent, component, KEY_FAVICON);
 
-        syncOne(realm, component, KEY_COLOR_PRIMARY);
-        syncOne(realm, component, KEY_COLOR_SECONDARY);
-        syncOne(realm, component, KEY_COLOR_ACCENT);
-        syncOne(realm, component, KEY_COLOR_BG_LIGHT);
-        syncOne(realm, component, KEY_COLOR_BG_DARK);
-        syncOne(realm, component, KEY_COLOR_FG_LIGHT);
-        syncOne(realm, component, KEY_COLOR_FG_DARK);
+        syncOne(realm, oldComponent, component, KEY_COLOR_PRIMARY);
+        syncOne(realm, oldComponent, component, KEY_COLOR_SECONDARY);
+        syncOne(realm, oldComponent, component, KEY_COLOR_ACCENT);
+        syncOne(realm, oldComponent, component, KEY_COLOR_BG_LIGHT);
+        syncOne(realm, oldComponent, component, KEY_COLOR_BG_DARK);
+        syncOne(realm, oldComponent, component, KEY_COLOR_FG_LIGHT);
+        syncOne(realm, oldComponent, component, KEY_COLOR_FG_DARK);
 
-        syncOne(realm, component, KEY_LOGO_H_LOGIN);
-        syncOne(realm, component, KEY_LOGO_H_ACCOUNT);
+        syncOne(realm, oldComponent, component, KEY_LOGO_H_LOGIN);
+        syncOne(realm, oldComponent, component, KEY_LOGO_H_ACCOUNT);
+        syncOne(realm, oldComponent, component, KEY_ACCOUNT_NAVBAR);
     }
 
-    private void syncOne(RealmModel realm, ComponentModel component, String key) {
+    /** A blank field only clears a value this form saved before; values set over REST stay. */
+    private void syncOne(RealmModel realm, ComponentModel oldComponent, ComponentModel component, String key) {
         String raw = component.getConfig().getFirst(key);
         String attrKey = ATTR_PREFIX + key;
         if (raw == null || raw.isBlank()) {
-            realm.removeAttribute(attrKey);
+            if (oldComponent != null && oldComponent.getConfig().getFirst(key) != null) {
+                realm.removeAttribute(attrKey);
+            }
         } else {
             realm.setAttribute(attrKey, raw.trim());
         }
@@ -253,6 +271,7 @@ public class ThemeConfigUiTabProviderFactory
 
         realm.removeAttribute(ATTR_PREFIX + KEY_LOGO_H_LOGIN);
         realm.removeAttribute(ATTR_PREFIX + KEY_LOGO_H_ACCOUNT);
+        realm.removeAttribute(ATTR_PREFIX + KEY_ACCOUNT_NAVBAR);
     }
 
     @Override

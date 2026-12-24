@@ -59,3 +59,19 @@ export const WithErrorDuringRegistration: Story = {
         />
     )
 };
+
+export const WithAppInitiatedAction: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                challenge: "AQID",
+                userid: "BAUG",
+                rpId: "localhost",
+                signatureAlgorithms: ["-7"],
+                excludeCredentialIds: "",
+                isAppInitiatedAction: true,
+                isSetRetry: false
+            }}
+        />
+    )
+};

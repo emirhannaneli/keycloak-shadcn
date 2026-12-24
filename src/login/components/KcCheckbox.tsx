@@ -29,7 +29,7 @@ export function KcCheckbox({
     const checkboxId = id || name;
 
     return (
-        <div className="flex items-center space-x-2">
+        <div className="flex items-center gap-2">
             <Checkbox
                 id={checkboxId}
                 name={name}
