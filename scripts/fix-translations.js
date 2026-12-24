@@ -122,7 +122,7 @@ function fixAccountTranslations() {
             const defaultPath = path.join(__dirname, `../node_modules/keycloakify/src/account/i18n/messages_defaultSet/${lang}.ts`);
             const filePath = path.join(__dirname, '../src/account/messages', `${lang}.ts`);
             // Our own translations win; the default set and English only fill gaps
-            const defaultMessages = { ...parseMessagesFile(defaultPath, accountKeys), ...parseMessagesFile(filePath, []) };
+            const defaultMessages = { ...parseMessagesFile(defaultPath, accountKeys), ...(fs.existsSync(filePath) && parseMessagesFile(filePath, [])) };
             
             // Only get required keys
             const extracted = {};
@@ -201,7 +201,7 @@ function fixLoginTranslations() {
         try {
             const defaultPath = path.join(__dirname, `../node_modules/keycloakify/src/login/i18n/messages_defaultSet/${lang}.ts`);
             const filePath = path.join(__dirname, '../src/login/messages', `${lang}.ts`);
-            const defaultMessages = { ...parseLoginMessagesFile(defaultPath, loginKeys), ...parseLoginMessagesFile(filePath, []) };
+            const defaultMessages = { ...parseLoginMessagesFile(defaultPath, loginKeys), ...(fs.existsSync(filePath) && parseLoginMessagesFile(filePath, [])) };
             
             // Only get required keys
             const extracted = {};

@@ -335,14 +335,14 @@ This starter includes comprehensive internationalization support with automated 
 The project includes automated scripts for managing translations:
 
 #### Generate Translations
-Generate translation files from Keycloakify default messages:
+Create the files of languages that have none yet, from Keycloakify's default messages (list the language in `scripts/fix-translations.js` first):
 
 ```bash
 node scripts/generate-translations.js
 ```
 
 #### Fix Translations
-Fix and update existing translation files:
+Add missing keys to the translation files, from Keycloakify's default messages or else in English. Existing translations are kept. Both commands run the same code:
 
 ```bash
 node scripts/fix-translations.js
