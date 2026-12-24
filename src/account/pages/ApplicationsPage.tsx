@@ -1,6 +1,6 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcCard, KcButton } from "../components";
+import { KcCard, KcButton, KcForm, KcAlert } from "../components";
 import { i18nToString } from "../utils/i18n";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -13,15 +13,17 @@ export default function ApplicationsPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { applications } = kcContext;
+    const { url, message, applications } = kcContext;
 
-    const title = i18nToString(i18n, "applicationsTitleHtml" as any) || i18nToString(i18n, "applicationsTitle" as any) || "Applications";
+    const title = i18n.msgStr("applications");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Applications";
+        document.title = title;
     }, [title]);
+
+    // Like Keycloak's own advancedMsg, a ${key} without a translation is shown as key
+    const advancedText = (text: string) => i18n.advancedMsgStr(text).replace(/^\$\{(.+)\}$/, "$1");
 
     return (
         <KcCard
@@ -29,37 +31,54 @@ export default function ApplicationsPage({
                 title={title}
                 className="w-full max-w-4xl"
             >
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
+
                 {applications?.applications && applications.applications.length > 0 ? (
-                    <div className="space-y-6">
+                    <KcForm action={url.applicationsUrl} method="post" className="space-y-6">
+                        <input type="hidden" name="stateChecker" value={kcContext.stateChecker} />
+                        <input type="hidden" name="referrer" value={kcContext.stateChecker} />
+
                         {applications.applications.map((app, index) => (
                             <div key={index} className="space-y-4">
                                 <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                                    <div>
+                                    <div className="[overflow-wrap:anywhere]">
                                         <h3 className="text-lg font-semibold">
-                                            {app.client?.name || app.client?.clientId || ""}
+                                            {app.client.name ? advancedText(app.client.name) : app.client.clientId}
                                         </h3>
-                                        {app.client?.clientId && (
-                                            <p className="text-sm text-muted-foreground">
-                                                {app.client.clientId}
-                                            </p>
+                                        <p className="text-sm text-muted-foreground">
+                                            {app.client.clientId}
+                                        </p>
+                                    </div>
+                                    <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+                                        {app.effectiveUrl && (
+                                            <KcButton
+                                                kcContext={kcContext}
+                                                type="button"
+                                                variant="outline"
+                                                onClick={() => {
+                                                    window.location.href = app.effectiveUrl!;
+                                                }}
+                                            >
+                                                {i18n.msgStr("openApplication")}
+                                            </KcButton>
+                                        )}
+                                        {((app.client.consentRequired && app.clientScopesGranted.length > 0) ||
+                                            app.additionalGrants.length > 0) && (
+                                            <KcButton
+                                                kcContext={kcContext}
+                                                type="submit"
+                                                variant="destructive"
+                                                name="clientId"
+                                                value={app.client.id}
+                                            >
+                                                {i18n.msgStr("revoke")}
+                                            </KcButton>
                                         )}
                                     </div>
-                                    {app.effectiveUrl && (
-                                        <KcButton
-                                            kcContext={kcContext}
-                                            type="button"
-                                            variant="outline"
-                                            className="w-full sm:w-auto"
-                                            onClick={() => {
-                                                window.location.href = app.effectiveUrl!;
-                                            }}
-                                        >
-                                            {i18nToString(i18n, "openApplication" as any) || "Open Application"}
-                                        </KcButton>
-                                    )}
                                 </div>
 
-                                {(app.realmRolesAvailable?.length > 0 ||
+                                {(!app.client.consentRequired ||
+                                    app.realmRolesAvailable?.length > 0 ||
                                     Object.keys(app.resourceRolesAvailable || {}).length > 0 ||
                                     app.additionalGrants?.length > 0 ||
                                     app.clientScopesGranted?.length > 0) && (
@@ -72,10 +91,10 @@ export default function ApplicationsPage({
                                                 <div className="flex flex-wrap gap-2">
                                                     {app.realmRolesAvailable.map((role, roleIndex) => (
                                                         <Badge key={roleIndex} variant="secondary">
-                                                            {role.name}
+                                                            {advancedText(role.name)}
                                                             {role.description && (
                                                                 <span className="ml-1 text-xs opacity-70">
-                                                                    ({role.description})
+                                                                    ({advancedText(role.description)})
                                                                 </span>
                                                             )}
                                                         </Badge>
@@ -94,15 +113,15 @@ export default function ApplicationsPage({
                                                         ([resource, roles]) => (
                                                             <div key={resource} className="mb-2">
                                                                 <p className="text-xs text-muted-foreground mb-1">
-                                                                    {resource}:
+                                                                    {roles[0]?.clientName ? advancedText(roles[0].clientName) : resource}:
                                                                 </p>
                                                                 <div className="flex flex-wrap gap-2">
                                                                     {roles.map((role, roleIndex) => (
                                                                         <Badge key={roleIndex} variant="outline">
-                                                                            {role.roleName}
+                                                                            {advancedText(role.roleName)}
                                                                             {role.roleDescription && (
                                                                                 <span className="ml-1 text-xs opacity-70">
-                                                                                    ({role.roleDescription})
+                                                                                    ({advancedText(role.roleDescription)})
                                                                                 </span>
                                                                             )}
                                                                         </Badge>
@@ -122,24 +141,28 @@ export default function ApplicationsPage({
                                                 <div className="flex flex-wrap gap-2">
                                                     {app.additionalGrants.map((grant, grantIndex) => (
                                                         <Badge key={grantIndex} variant="secondary">
-                                                            {grant}
+                                                            {advancedText(grant)}
                                                         </Badge>
                                                     ))}
                                                 </div>
                                             </div>
                                         )}
 
-                                        {app.clientScopesGranted && app.clientScopesGranted.length > 0 && (
+                                        {(!app.client.consentRequired || app.clientScopesGranted.length > 0) && (
                                             <div>
                                                 <h4 className="text-sm font-medium mb-2">
-                                                    {i18nToString(i18n, "clientScopesGranted" as any) || "Client Scopes Granted"}
+                                                    {i18n.msgStr("grantedPermissions")}
                                                 </h4>
                                                 <div className="flex flex-wrap gap-2">
-                                                    {app.clientScopesGranted.map((scope, scopeIndex) => (
-                                                        <Badge key={scopeIndex} variant="outline">
-                                                            {scope}
-                                                        </Badge>
-                                                    ))}
+                                                    {app.client.consentRequired ? (
+                                                        app.clientScopesGranted.map((scope, scopeIndex) => (
+                                                            <Badge key={scopeIndex} variant="outline">
+                                                                {advancedText(scope)}
+                                                            </Badge>
+                                                        ))
+                                                    ) : (
+                                                        <Badge variant="outline">{i18n.msgStr("fullAccess")}</Badge>
+                                                    )}
                                                 </div>
                                             </div>
                                         )}
@@ -151,7 +174,7 @@ export default function ApplicationsPage({
                                 )}
                             </div>
                         ))}
-                    </div>
+                    </KcForm>
                 ) : (
                     <p className="text-muted-foreground text-center py-8">
                         {i18nToString(i18n, "noApplications" as any) || "No applications"}

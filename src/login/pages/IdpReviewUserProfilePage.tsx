@@ -1,13 +1,10 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcButton, KcCard, KcAlert, KcInput } from "../components";
-import { Suspense, lazy, useMemo } from "react";
+import { KcForm, KcButton, KcCard, KcAlert } from "../components";
+import { useState } from "react";
 import { i18nToString } from "../utils/i18n";
 import { User } from "lucide-react";
-
-const UserProfileFormFields = lazy(
-    () => import("keycloakify/login/UserProfileFormFields")
-);
+import { ProfileFields } from "./RegisterPage";
 
 export default function IdpReviewUserProfilePage({
     kcContext,
@@ -18,55 +15,10 @@ export default function IdpReviewUserProfilePage({
 
     const { url, messagesPerField, message, realm } = kcContext;
 
+    const [isFormSubmittable, setIsFormSubmittable] = useState(false);
+
     const realmName = realm?.displayName || realm?.name || "";
     const title = i18nToString(i18n, "loginIdpReviewProfileTitle") || i18nToString(i18n, "loginTitle", undefined, realmName);
-
-    // inputComponent'i memoize et
-    const inputComponent = useMemo(() => {
-        return (props: any) => {
-            // Get all props from UserProfileFormFields
-            const { 
-                value, 
-                defaultValue, 
-                name,
-                id,
-                type,
-                autoComplete,
-                autoFocus,
-                disabled,
-                required,
-                tabIndex,
-                className: propsClassName,
-                ...restProps 
-            } = props;
-            
-            // value varsa controlled component, yoksa uncontrolled
-            const inputValue = value !== undefined && value !== null
-                ? { value }
-                : { defaultValue: value ?? defaultValue ?? "" };
-            
-            return (
-                <KcInput
-                    {...restProps}
-                    kcContext={kcContext}
-                    name={name}
-                    id={id || name}
-                    type={type || "text"}
-                    autoComplete={autoComplete}
-                    autoFocus={autoFocus}
-                    disabled={disabled}
-                    required={required}
-                    tabIndex={tabIndex}
-                    {...inputValue}
-                    className={
-                        messagesPerField.existsError(name)
-                            ? `border-destructive ${propsClassName || ""}`
-                            : propsClassName || ""
-                    }
-                />
-            );
-        };
-    }, [kcContext, messagesPerField]);
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
@@ -75,7 +27,7 @@ export default function IdpReviewUserProfilePage({
                 title={title}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && messagesPerField.exists("global") && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                 <div className="flex items-center justify-center mb-6">
                     <User className="h-12 w-12 text-primary" />
@@ -86,40 +38,18 @@ export default function IdpReviewUserProfilePage({
                     method="post"
                     id="kc-idp-review-user-profile-form"
                 >
-                    <Suspense>
-                        <div className="space-y-4">
-                            <UserProfileFormFields
-                                {...({
-                                    kcContext,
-                                    i18n,
-                                    kcClsx: () => "",
-                                    doMakeUserConfirmPassword: false,
-                                    onIsFormSubmittableValueChange: () => {},
-                                    inputComponent,
-                                    BeforeField: () => null,
-                                    AfterField: ({ attribute }: { attribute: any }) => {
-                                        const error = messagesPerField.existsError(attribute.name)
-                                            ? messagesPerField.getFirstError(attribute.name)
-                                            : undefined;
-
-                                        if (!error) return null;
-
-                                        return (
-                                            <div className="mt-1">
-                                                <span className="text-sm text-destructive">{error}</span>
-                                            </div>
-                                        );
-                                    },
-                                } as any)}
-                            />
-                        </div>
-                    </Suspense>
+                    <ProfileFields
+                        kcContext={kcContext}
+                        i18n={i18n}
+                        onIsFormSubmittableValueChange={setIsFormSubmittable}
+                    />
 
                     <div className="mt-6 space-y-4">
                         <KcButton
                             kcContext={kcContext}
                             type="submit"
                             className="w-full"
+                            disabled={!isFormSubmittable}
                         >
                             {i18nToString(i18n, "doSubmit")}
                         </KcButton>
@@ -129,4 +59,3 @@ export default function IdpReviewUserProfilePage({
         </div>
     );
 }
-

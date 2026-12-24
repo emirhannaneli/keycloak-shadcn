@@ -4,6 +4,7 @@ import { KcForm, KcInput, KcButton, KcCard, KcAlert } from "../components";
 import { Label } from "@/components/ui/label";
 import { i18nToString } from "../utils/i18n";
 import { useEffect } from "react";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
 
 export default function ResetPasswordPage({ kcContext }: { kcContext: Extract<KcContext, { pageId: "login-reset-password.ftl" }> }) {
     const { i18n } = useI18n({ kcContext });
@@ -13,7 +14,10 @@ export default function ResetPasswordPage({ kcContext }: { kcContext: Extract<Kc
         messagesPerField,
         message,
         realm,
+        auth,
     } = kcContext;
+
+    const hasError = messagesPerField.existsError("username");
 
     const title = i18nToString(i18n, "doForgotPassword");
 
@@ -26,10 +30,14 @@ export default function ResetPasswordPage({ kcContext }: { kcContext: Extract<Kc
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard kcContext={kcContext} title={title} className="w-full max-w-md">
-                    {message && <KcAlert message={message} className="mb-4" />}
+                    {message && !hasError && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
+
+                    <p className="mb-4 text-sm text-muted-foreground">
+                        {i18n.msg(realm.duplicateEmailsAllowed ? "emailInstructionUsername" : "emailInstruction")}
+                    </p>
 
                     <KcForm
-                        action={url.loginRestartFlowUrl}
+                        action={url.loginAction}
                         method="post"
                         id="kc-reset-password-form"
                     >
@@ -46,24 +54,20 @@ export default function ResetPasswordPage({ kcContext }: { kcContext: Extract<Kc
                                     kcContext={kcContext}
                                     id="username"
                                     name="username"
+                                    defaultValue={auth?.attemptedUsername ?? ""}
                                     autoFocus={true}
                                     autoComplete="username"
-                                    aria-invalid={messagesPerField.existsError("username")}
-                                    aria-describedby={
-                                        messagesPerField.existsError("username")
-                                            ? "input-error"
-                                            : undefined
-                                    }
-                                    className={
-                                        messagesPerField.existsError("username")
-                                            ? "border-destructive"
-                                            : ""
-                                    }
+                                    aria-invalid={hasError}
+                                    aria-describedby={hasError ? "input-error" : undefined}
+                                    className={hasError ? "border-destructive" : ""}
                                 />
-                                {messagesPerField.existsError("username") && (
-                                    <span id="input-error" className="text-sm text-destructive">
-                                        {messagesPerField.getFirstError("username")}
-                                    </span>
+                                {hasError && (
+                                    <span
+                                        id="input-error"
+                                        className="text-sm text-destructive"
+                                        aria-live="polite"
+                                        dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.getFirstError("username")) }}
+                                    />
                                 )}
                             </div>
 
@@ -84,11 +88,10 @@ export default function ResetPasswordPage({ kcContext }: { kcContext: Extract<Kc
                             href={url.loginUrl}
                             className="text-primary underline-offset-4 hover:underline"
                         >
-                            {i18nToString(i18n, "backToLogin")}
+                            {i18n.msg("backToLogin")}
                         </a>
                     </div>
             </KcCard>
         </div>
     );
 }
-

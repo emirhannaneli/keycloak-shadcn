@@ -96,6 +96,17 @@ export const WithTotpEnabled: Story = {
     )
 };
 
+export const LastAuthenticatorRemoved: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                totp: { enabled: false },
+                message: { type: "success", summary: "Mobile authenticator removed." }
+            }}
+        />
+    )
+};
+
 export const WithManualMode: Story = {
     render: () => (
         <KcPageStory

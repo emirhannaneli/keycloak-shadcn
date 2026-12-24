@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/card";
 import { type KcContext } from "../KcContext";
 import { cn } from "@/lib/utils";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
 
 interface KcCardProps extends CardProps {
     kcContext?: KcContext;
@@ -39,7 +40,7 @@ export function KcCard({
                     {title && (
                         <CardTitle 
                             className="text-xl"
-                            {...(isHtmlTitle ? { dangerouslySetInnerHTML: { __html: title } } : { children: title })}
+                            {...(isHtmlTitle ? { dangerouslySetInnerHTML: { __html: kcSanitize(title) } } : { children: title })}
                         />
                     )}
                     {description && <CardDescription className="text-sm">{description}</CardDescription>}

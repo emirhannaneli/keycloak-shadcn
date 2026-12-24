@@ -199,11 +199,11 @@ This starter uses **shadcn/ui** components built on **Radix UI** primitives. All
 
 ### Dynamic Theme Branding
 
-The theme reads per-realm branding from realm attributes (logo URLs, favicon, theme colors, and logo sizes). You can edit these via the Keycloak admin console (Option A) or the admin REST API (Option B).
+The theme reads per-realm branding from realm attributes (logo URLs, favicon, theme colors, logo sizes, and the account navbar). You can edit these via the Keycloak admin console (Option A) or the admin REST API (Option B).
 
 #### Option A — Admin Console UI (Phase 2)
 
-A "Theme Config" tab appears under **Realm Settings** in the Keycloak admin console. Three text inputs: light logo URL, dark logo URL, favicon URL. Validation is light (URL-shape check); blank fields clear the attribute and fall back to the bundled default.
+A "Theme Config" tab appears under **Realm Settings** in the Keycloak admin console. It has one input per key in the [table below](#supported-keys). Validation is light (shape checks); blank fields clear the attribute and fall back to the bundled default.
 
 **Prerequisites:**
 
@@ -232,7 +232,8 @@ A "Theme Config" tab appears under **Realm Settings** in the Keycloak admin cons
 
 - The `declarative-ui` feature is marked experimental by Keycloak. It may change without notice in future Keycloak versions.
 - Keycloak **26.2.x has a regression** ([keycloak#39971](https://github.com/keycloak/keycloak/issues/39971)) that hides custom UI tabs. Use Option B or upgrade to 26.3.x+.
-- The form stores values in a Keycloak `ComponentModel` and mirrors them to `realm.attributes`. If you edit attributes via REST first and then open the UI, the form shows empty (the ComponentModel has not been initialised yet). **Clicking Save on the empty form will delete all `theme.*` attributes you previously set via REST** — the mirror logic interprets empty fields as "clear this attribute". Re-enter the URLs before saving, or **pick one workflow, UI or REST, and stick with it.**
+- The form stores values in a Keycloak `ComponentModel` and mirrors them to `realm.attributes`. Attributes you set via REST are not shown in the form. Leaving their field blank keeps them; filling it in overwrites them. The navbar field always has a value, so the first save also sets `theme.accountNavbar`.
+- In Keycloak 26.7.5 the admin console sends only the first save on this tab. Reload the page before saving again.
 
 #### Option B — Admin REST API
 
@@ -272,11 +273,12 @@ Verify: `curl http://localhost:8080/realms/<your-realm>/theme-config` returns th
 | `theme.colorForegroundLight` | HEX | Text color in light mode |
 | `theme.colorForegroundDark` | HEX | Text color in dark mode |
 | `theme.logoHeightLogin` | px | Logo height on Login/Register pages (default: 80) |
-| `theme.logoHeightAccount` | px | Logo height on Account console (default: 48) |
+| `theme.logoHeightAccount` | px | Logo height on Account console (default: 48, or 32 inside the `topbar` / `sidebar` navbar) |
+| `theme.accountNavbar` | `floating` \| `topbar` \| `sidebar` | Account console navigation: floating icon bar (default), full-width top bar, or left sidebar. Small screens always get a menu button |
 
 URL values must start with `http://`, `https://`, `data:image/`, or `/`. HEX values must be 6-digit `#RRGGBB`. Sizes must be positive integers (1-9999).
 
-Any other `theme.*` attribute is also exposed on the endpoint (without the prefix), but only the twelve keys listed above are surfaced as inputs in Option A's UI.
+Any other `theme.*` attribute is also exposed on the endpoint (without the prefix), but only the keys listed above are surfaced as inputs in Option A's UI.
 
 #### Building the SPI
 
@@ -296,15 +298,15 @@ This mechanism is preserved for backward compatibility. New deployments should u
 
 #### Fallback behaviour
 
-If neither source provides a value, or a URL fails to load, the bundled defaults (`img/keycloak-logo-text.png`, `public/favicon-32x32.png`) are used. Pages never block on a missing logo.
+If neither source provides a value, or a URL fails to load, the bundled defaults (`img/keycloak-logo-text.png`, `public/favicon-32x32.png`) are used. Until the realm's config is known (first visit only), the logo area stays empty instead of showing the default logo; after 1.5 seconds without an answer the defaults are shown.
 
 #### Limitations
 
 - **HEX input only.** Color fields require `#RRGGBB` (6-digit). HSL / RGB / named CSS colors are rejected.
 - **No color picker UI.** Keycloak's Declarative UI SPI exposes text inputs only. Admin types the hex string.
 - **Single value for primary / secondary / accent.** These three colors use the same value in light and dark mode. Background and foreground are mode-specific.
-- **FOUC on cold cache.** First page load fetches the SPI asynchronously; the page renders with bundled defaults for ~50ms before custom colors apply. Subsequent visits within the 30-second cache window are FOUC-free.
-- **Propagation delay.** Changes take effect after the 30-second cache TTL or a hard refresh (`Ctrl+Shift+R`).
+- **First visit.** The config is fetched asynchronously, so on a browser's very first visit login pages can show the default colors for a moment. Later visits start from the last known config in `localStorage` and refresh it in the background.
+- **Propagation delay.** The endpoint is cached by the browser for 30 seconds. After a change, the next page load may still start with the old values and switch once the new ones arrive.
 
 ### Customization Strategies
 

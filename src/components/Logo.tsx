@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { parseRealmLogoConfig } from "@/lib/realmLogoConfig";
-import { useThemeConfigContext } from "@/lib/themeConfigContext";
+import { useThemeConfigContext, useThemeConfigReady } from "@/lib/themeConfigContext";
 
 interface LogoProps {
     /** kcContext, used for the displayNameHtml fallback. */
@@ -26,7 +26,8 @@ interface LogoProps {
  *
  * Both <img> elements are rendered; Tailwind's class-based dark mode selects
  * which is visible. If a custom URL fails to load, onError swaps to the
- * bundled default.
+ * bundled default. Until the realm's config is known, an empty box of the same
+ * height is rendered instead, so the default logo never flashes first.
  */
 export function Logo({
     kcContext,
@@ -38,6 +39,7 @@ export function Logo({
     alt,
 }: LogoProps) {
     const themeConfig = useThemeConfigContext();
+    const ready = useThemeConfigReady();
     const legacy = parseRealmLogoConfig(kcContext.realm?.displayNameHtml);
 
     const fallbackLight = getResourcePath(defaultLight);
@@ -65,13 +67,17 @@ export function Logo({
 
     const inlineStyle = heightPx ? { height: `${heightPx}px` } : undefined;
 
+    if (!ready) {
+        return <div className={className} style={inlineStyle} />;
+    }
+
     return (
         <>
             <img
                 src={lightFailed ? fallbackLight : lightSrc}
                 style={inlineStyle}
                 alt={alt}
-                className={cn(className, "block dark:hidden")}
+                className={cn("object-contain", className, "block dark:hidden")}
                 onError={() => {
                     if (!lightFailed) setLightFailed(true);
                 }}
@@ -80,7 +86,7 @@ export function Logo({
                 src={darkFailed ? fallbackDark : darkSrc}
                 style={inlineStyle}
                 alt={alt}
-                className={cn(className, "hidden dark:block")}
+                className={cn("object-contain", className, "hidden dark:block")}
                 onError={() => {
                     if (!darkFailed) setDarkFailed(true);
                 }}

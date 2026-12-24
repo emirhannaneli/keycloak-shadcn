@@ -380,3 +380,16 @@ export const WithCustomColors: Story = {
         );
     },
 };
+
+export const WithInvisibleRecaptcha: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                recaptchaRequired: true,
+                recaptchaVisible: false,
+                recaptchaAction: "register",
+                recaptchaSiteKey: "6LfQHvApAAAAAE73SYTd5vS0lB1Xr7zdiQ-6iBVa"
+            }}
+        />
+    )
+};

@@ -7,14 +7,14 @@
 export type ThemeConfig = Record<string, string>;
 
 const CACHE_KEY = "kc-theme-config";
-const CACHE_TTL_MS = 30 * 1000; // 30 seconds — matches SPI Cache-Control
 
-type CacheEntry = { realm: string; data: ThemeConfig; ts: number };
+type CacheEntry = { realm: string; data: ThemeConfig };
 
 /**
- * Reads a fresh cache entry for the given realm. Returns null if the cache is
- * absent, belongs to a different realm, expired, or unparseable. All errors
- * (Safari private mode, JSON parse failures) are swallowed.
+ * Reads the last known config of the given realm. Returns null if the cache is
+ * absent, belongs to a different realm, or is unparseable. There is no expiry:
+ * the value only covers the first paint, useThemeConfig refetches on every page
+ * load. All errors (Safari private mode, JSON parse failures) are swallowed.
  */
 export function readCache(realm: string): ThemeConfig | null {
     try {
@@ -22,7 +22,6 @@ export function readCache(realm: string): ThemeConfig | null {
         if (!raw) return null;
         const entry = JSON.parse(raw) as CacheEntry;
         if (entry.realm !== realm) return null;
-        if (Date.now() - entry.ts > CACHE_TTL_MS) return null;
         return entry.data;
     } catch {
         return null;
@@ -31,7 +30,7 @@ export function readCache(realm: string): ThemeConfig | null {
 
 export function writeCache(realm: string, data: ThemeConfig): void {
     try {
-        const entry: CacheEntry = { realm, data, ts: Date.now() };
+        const entry: CacheEntry = { realm, data };
         localStorage.setItem(CACHE_KEY, JSON.stringify(entry));
     } catch {
         // QuotaExceeded, private mode, etc. — silent
@@ -39,13 +38,19 @@ export function writeCache(realm: string, data: ThemeConfig): void {
 }
 
 /**
- * Fetches the realm theme config from the SPI. Uses a relative URL — login
- * pages are always served from the same Keycloak origin, so no base URL or
- * CORS concerns. Throws on non-2xx or malformed JSON.
+ * Fetches the realm theme config from the SPI. The URL is relative to the
+ * Keycloak origin; a context path such as `/auth` is taken from
+ * `url.resourcesPath` (`/auth/resources/...`). A 404 means the SPI is not deployed
+ * (any more): no config. Throws on any other non-2xx or malformed JSON.
  */
-export async function fetchThemeConfig(realmName: string): Promise<ThemeConfig> {
-    const url = `/realms/${encodeURIComponent(realmName)}/theme-config`;
+export async function fetchThemeConfig(
+    realmName: string,
+    resourcesPath: string | undefined
+): Promise<ThemeConfig> {
+    const base = resourcesPath?.match(/^(.*?)\/resources\//)?.[1] ?? "";
+    const url = `${base}/realms/${encodeURIComponent(realmName)}/theme-config`;
     const res = await fetch(url, { credentials: "omit" });
+    if (res.status === 404) return {};
     if (!res.ok) throw new Error(`theme-config ${res.status}`);
     return res.json();
 }

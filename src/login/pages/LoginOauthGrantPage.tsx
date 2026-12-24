@@ -1,10 +1,8 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
 import { Shield, CheckCircle2, XCircle } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
-import { useEffect } from "react";
 
 export default function LoginOauthGrantPage({
     kcContext,
@@ -13,84 +11,75 @@ export default function LoginOauthGrantPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, message, oauth, client, realm } = kcContext;
-
-    const clientScopesRequested = oauth?.clientScopesRequested ?? [];
-
-    const realmName = realm?.displayName || realm?.name || "";
-    const clientName = client?.name || "";
-    const oauthTitle = i18nToString(i18n, "oauthGrantTitle", clientName ? { 0: clientName } : undefined, clientName);
-    const oauthTitleHtml = i18nToString(i18n, "oauthGrantTitleHtml", clientName ? { 0: clientName } : undefined, clientName);
-    const title = oauthTitleHtml || oauthTitle || i18nToString(i18n, "loginTitle", undefined, realmName);
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Grant Access";
-    }, [title]);
+    const { url, message, oauth, client } = kcContext;
+    const clientName = client.name ? i18n.advancedMsgStr(client.name) : client.clientId;
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
-                className="w-full max-w-md"
+                title={i18n.msgStr("oauthGrantTitle", clientName)}
+                className="w-full max-w-md [overflow-wrap:anywhere]"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && <KcAlert kcContext={kcContext} message={message} className="mb-6" />}
 
-                {client?.name && (
+                {(client.name || client.attributes?.logoUri) && (
                     <div className="text-center mb-6">
-                        <Shield className="mx-auto h-12 w-12 text-primary mb-3" />
-                        <h3 className="text-lg font-semibold">{client.name}</h3>
-                        {client.clientId && (
+                        {client.attributes?.logoUri ? (
+                            <img src={client.attributes.logoUri} alt="" className="mx-auto h-12 mb-3" />
+                        ) : (
+                            <Shield className="mx-auto h-12 w-12 text-primary mb-3" />
+                        )}
+                        <h3 className="text-lg font-semibold">{clientName}</h3>
+                        {client.name && client.clientId && (
                             <p className="text-xs text-muted-foreground mt-1">{client.clientId}</p>
                         )}
                     </div>
                 )}
 
-                {clientScopesRequested.length > 0 && (
-                    <div className="mb-6">
-                        <p className="text-sm font-medium mb-3">
-                            {i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
-                        </p>
-                        <div className="space-y-2">
-                            {clientScopesRequested.map((scope, index) => (
-                                <div key={index} className="flex items-start gap-2">
-                                    <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 flex-shrink-0" />
-                                    <p className="text-sm text-foreground">
-                                        {scope.consentScreenText || scope.dynamicScopeParameter}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                )}
+                <div className="mb-6">
+                    <p className="text-sm font-medium mb-3">{i18n.msg("oauthGrantRequest")}</p>
+                    <ul className="space-y-2">
+                        {oauth.clientScopesRequested.map((scope, index) => (
+                            <li key={index} className="flex items-start gap-2 text-sm">
+                                <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 flex-shrink-0" />
+                                <span>
+                                    {i18n.advancedMsg(scope.consentScreenText)}
+                                    {scope.dynamicScopeParameter && <>: <b>{scope.dynamicScopeParameter}</b></>}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
 
                 {(client?.attributes?.policyUri || client?.attributes?.tosUri) && (
                     <>
                         <Separator className="my-4" />
                         <div className="text-xs text-muted-foreground space-y-1">
+                            <p>{i18n.msg("oauthGrantInformation", clientName)}</p>
                             {client.attributes.policyUri && (
                                 <p>
+                                    {i18n.msg("oauthGrantReview")}{" "}
                                     <a
                                         href={client.attributes.policyUri}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="text-primary underline-offset-4 hover:underline"
                                     >
-                                        Privacy Policy
+                                        {i18n.msg("oauthGrantPolicy")}
                                     </a>
                                 </p>
                             )}
                             {client.attributes.tosUri && (
                                 <p>
+                                    {i18n.msg("oauthGrantReview")}{" "}
                                     <a
                                         href={client.attributes.tosUri}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="text-primary underline-offset-4 hover:underline"
                                     >
-                                        Terms of Service
+                                        {i18n.msg("oauthGrantTos")}
                                     </a>
                                 </p>
                             )}
@@ -103,27 +92,28 @@ export default function LoginOauthGrantPage({
                     method="post"
                     id="kc-oauth-grant-form"
                 >
+                    <input type="hidden" name="code" value={oauth.code} />
                     <div className="mt-6 space-y-3">
                         <KcButton
                             kcContext={kcContext}
                             type="submit"
                             name="accept"
-                            value="true"
+                            value={i18n.msgStr("doYes")}
                             className="w-full"
                         >
-                            <CheckCircle2 className="mr-2 h-4 w-4" />
-                            {i18nToString(i18n, "doAccept")}
+                            <CheckCircle2 className="me-2 h-4 w-4" />
+                            {i18n.msgStr("doYes")}
                         </KcButton>
                         <KcButton
                             kcContext={kcContext}
                             type="submit"
-                            name="accept"
-                            value="false"
+                            name="cancel"
+                            value={i18n.msgStr("doNo")}
                             variant="outline"
                             className="w-full"
                         >
-                            <XCircle className="mr-2 h-4 w-4" />
-                            {i18nToString(i18n, "doCancel")}
+                            <XCircle className="me-2 h-4 w-4" />
+                            {i18n.msgStr("doNo")}
                         </KcButton>
                     </div>
                 </KcForm>

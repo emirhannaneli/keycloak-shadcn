@@ -1,10 +1,7 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcInput, KcButton, KcCard, KcAlert } from "../components";
-import { Label } from "@/components/ui/label";
-import { i18nToString } from "../utils/i18n";
+import { KcCard, KcAlert } from "../components";
 import { Mail, Link2 } from "lucide-react";
-import { useEffect } from "react";
 
 export default function LoginIdpLinkEmailPage({
     kcContext,
@@ -13,24 +10,16 @@ export default function LoginIdpLinkEmailPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, messagesPerField, message, idpAlias, brokerContext } = kcContext;
-
-    const title = i18nToString(i18n, "emailLinkIdpTitle", idpAlias ? { 0: idpAlias } : undefined, idpAlias || "");
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Link Account";
-    }, [title]);
+    const { url, message, idpAlias, brokerContext, realm } = kcContext;
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
-                className="w-full max-w-md"
+                title={i18n.msgStr("emailLinkIdpTitle", idpAlias)}
+                className="w-full max-w-md [overflow-wrap:anywhere]"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                 <div className="flex items-center justify-center mb-6">
                     <div className="relative">
@@ -39,60 +28,17 @@ export default function LoginIdpLinkEmailPage({
                     </div>
                 </div>
 
-                <div className="text-center mb-6">
-                    {idpAlias && (
-                        <p className="text-sm text-muted-foreground mb-2">
-                            {i18nToString(i18n, "emailLinkIdp", undefined, idpAlias)}
-                        </p>
-                    )}
-                    {brokerContext?.username && (
-                        <p className="text-sm text-muted-foreground mb-1">
-                            {i18nToString(i18n, "username")}: {brokerContext.username}
-                        </p>
-                    )}
-                </div>
-
-                <KcForm
-                    action={url.loginAction}
-                    method="post"
-                    id="kc-idp-link-email-form"
-                >
-                    <div className="space-y-4">
-                        <div className="space-y-2">
-                            <Label htmlFor="email">{i18nToString(i18n, "email")}</Label>
-                            <KcInput
-                                kcContext={kcContext}
-                                id="email"
-                                name="email"
-                                type="email"
-                                autoFocus={true}
-                                autoComplete="email"
-                                aria-invalid={messagesPerField.existsError("email")}
-                                aria-describedby={
-                                    messagesPerField.existsError("email") ? "input-error" : undefined
-                                }
-                                className={
-                                    messagesPerField.existsError("email") ? "border-destructive" : ""
-                                }
-                            />
-                            {messagesPerField.existsError("email") && (
-                                <span id="input-error" className="text-sm text-destructive">
-                                    {messagesPerField.getFirstError("email")}
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <KcButton
-                                kcContext={kcContext}
-                                type="submit"
-                                className="w-full"
-                            >
-                                {i18nToString(i18n, "doSubmit")}
-                            </KcButton>
-                        </div>
-                    </div>
-                </KcForm>
+                <p className="text-sm">{i18n.msg("emailLinkIdp1", idpAlias, brokerContext.username, realm.displayName)}</p>
+                <p className="text-sm">
+                    {i18n.msg("emailLinkIdp2")}{" "}
+                    <a href={url.loginAction} className="text-primary underline">{i18n.msg("doClickHere")}</a>{" "}
+                    {i18n.msg("emailLinkIdp3")}
+                </p>
+                <p className="text-sm">
+                    {i18n.msg("emailLinkIdp4")}{" "}
+                    <a href={url.loginAction} className="text-primary underline">{i18n.msg("doClickHere")}</a>{" "}
+                    {i18n.msg("emailLinkIdp5")}
+                </p>
             </KcCard>
         </div>
     );

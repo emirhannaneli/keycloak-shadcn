@@ -37,3 +37,18 @@ export const WithErrorDuringCodeGeneration: Story = {
         />
     )
 };
+
+export const WithAppInitiatedAction: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                isAppInitiatedAction: true,
+                recoveryAuthnCodesConfigBean: {
+                    generatedRecoveryAuthnCodesList: ["ABCD1234EFGH", "5678IJKL9012"],
+                    generatedRecoveryAuthnCodesAsString: "ABCD1234EFGH,5678IJKL9012",
+                    generatedAt: 1700000000000
+                }
+            }}
+        />
+    )
+};

@@ -1,13 +1,14 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { ThemeConfig } from "./themeConfig";
+import type { ThemeConfigState } from "./useThemeConfig";
 
-const ThemeConfigContext = createContext<ThemeConfig>({});
+const ThemeConfigContext = createContext<ThemeConfigState>({ config: {}, ready: true });
 
 export function ThemeConfigProvider({
     value,
     children,
 }: {
-    value: ThemeConfig;
+    value: ThemeConfigState;
     children: ReactNode;
 }) {
     return (
@@ -22,5 +23,10 @@ export function ThemeConfigProvider({
  * empty object when no provider is present (e.g., in isolated unit tests).
  */
 export function useThemeConfigContext(): ThemeConfig {
-    return useContext(ThemeConfigContext);
+    return useContext(ThemeConfigContext).config;
+}
+
+/** False while the realm's config is still unknown: do not paint default branding yet. */
+export function useThemeConfigReady(): boolean {
+    return useContext(ThemeConfigContext).ready;
 }

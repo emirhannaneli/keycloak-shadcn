@@ -510,3 +510,56 @@ export const WithAllCustomizations: Story = {
         );
     },
 };
+
+export const WithPasskeys: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                enableWebAuthnConditionalUI: true,
+                challenge: "Y2hhbGxlbmdl",
+                rpId: "localhost",
+                authenticators: { authenticators: [{ credentialId: "Y3JlZGVudGlhbA" }] }
+            }}
+        />
+    )
+};
+
+export const WithCustomIdentityProviders: Story = {
+    render: () => (
+        <KcPageStory
+            kcContext={{
+                login: { username: "johndoe", rememberMe: "on" },
+                registrationDisabled: true,
+                social: {
+                    displayInfo: true,
+                    providers: [
+                        {
+                            loginUrl: "linkedin",
+                            alias: "linkedin-openid-connect",
+                            providerId: "linkedin-openid-connect",
+                            displayName: "LinkedIn"
+                        },
+                        {
+                            loginUrl: "openshift",
+                            alias: "openshift-v4",
+                            providerId: "openshift-v4",
+                            displayName: "Openshift v4"
+                        },
+                        {
+                            loginUrl: "company",
+                            alias: "company-sso",
+                            providerId: "oidc",
+                            displayName: "Company SSO"
+                        },
+                        {
+                            loginUrl: "contractors",
+                            alias: "contractors",
+                            providerId: "saml",
+                            displayName: "Contractors &amp; partners of the whole company group"
+                        }
+                    ]
+                }
+            }}
+        />
+    )
+};

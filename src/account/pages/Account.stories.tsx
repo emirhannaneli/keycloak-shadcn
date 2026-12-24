@@ -130,13 +130,12 @@ export const EmailAsUsername: Story = {
  * - Purpose: Verify that custom User Profile attributes render in the account form.
  * - Scenario: The legacy account context exposes attribute *values* under
  *   `account.attributes` (Record<string, string>). Standard fields are filtered out.
- * - Note: To render selects/textareas/required, configure CUSTOM_ATTRIBUTE_CONFIG
- *   in AccountPage.tsx — there is no metadata in this context.
+ * - Note: Selects, textareas and required marks need the User Profile metadata, which
+ *   AccountPage.tsx loads from a running Keycloak — there is none in this context.
  */
 export const WithCustomAttributes: Story = {
     render: () => (
         <KcPageStory
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             kcContext={{
                 account: {
                     username: "john_doe",
@@ -173,7 +172,6 @@ export const WithCustomAttributes: Story = {
 export const WithCustomLogo: Story = {
     render: () => (
         <KcPageStory
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             kcContext={{
                 realm: {
                     displayNameHtml:
@@ -188,7 +186,6 @@ export const WithCustomLogo: Story = {
 export const WithFavicon: Story = {
     render: () => (
         <KcPageStory
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             kcContext={{
                 realm: {
                     displayNameHtml:
@@ -201,7 +198,6 @@ export const WithFavicon: Story = {
 
 export const WithLightLogoOnly: Story = {
     render: () => (
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         <KcPageStory
             kcContext={{
                 realm: {
@@ -215,7 +211,6 @@ export const WithLightLogoOnly: Story = {
 
 export const WithDarkLogoOnly: Story = {
     render: () => (
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         <KcPageStory
             kcContext={{
                 realm: {
@@ -229,7 +224,6 @@ export const WithDarkLogoOnly: Story = {
 
 export const WithBrokenLogoUrl: Story = {
     render: () => (
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         <KcPageStory
             kcContext={{
                 realm: {
@@ -244,7 +238,7 @@ export const WithBrokenLogoUrl: Story = {
 function seedThemeCache(realm: string, data: Record<string, string>) {
     localStorage.setItem(
         "kc-theme-config",
-        JSON.stringify({ realm, data, ts: Date.now() })
+        JSON.stringify({ realm, data })
     );
 }
 
@@ -291,6 +285,26 @@ export const WithCustomLogoSize: Story = {
         seedThemeCache("master", {
             logoHeightAccount: "72",
         });
+        return (
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            <KcPageStory kcContext={{ realm: { name: "master" } } as any} />
+        );
+    },
+};
+
+export const WithNavbarTopbar: Story = {
+    render: () => {
+        seedThemeCache("master", { accountNavbar: "topbar" });
+        return (
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            <KcPageStory kcContext={{ realm: { name: "master" } } as any} />
+        );
+    },
+};
+
+export const WithNavbarSidebar: Story = {
+    render: () => {
+        seedThemeCache("master", { accountNavbar: "sidebar" });
         return (
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             <KcPageStory kcContext={{ realm: { name: "master" } } as any} />

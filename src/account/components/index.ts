@@ -7,6 +7,6 @@ export { PageWrapper } from "./PageWrapper";
 export { PageHeader } from "./PageHeader";
 export { ThemeSwitcher } from "./ThemeSwitcher";
 export { LanguageSwitcher } from "./LanguageSwitcher";
-export { AccountSidebar } from "./AccountSidebar";
+export { AccountNav } from "./AccountNav";
 export { AccountLayout } from "./AccountLayout";
 

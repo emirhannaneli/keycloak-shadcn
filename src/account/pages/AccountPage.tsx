@@ -2,16 +2,30 @@ import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
 import { KcForm, KcButton, KcCard, KcAlert, KcInput } from "../components";
 import { Label } from "@/components/ui/label";
-import { i18nToString } from "../utils/i18n";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Lock, Shield, Link2, Monitor, Grid, Mail, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
-import { useAccountProfile, type AccountUpdatePayload } from "../utils/accountProfile";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
+import {
+    useAccountProfile,
+    type AccountUpdatePayload,
+    type UserProfileAttributeMetadata
+} from "../utils/accountProfile";
+
+// The fields Keycloak stores on the user itself, not among its attributes, with their autocomplete token
+const STANDARD_FIELDS = {
+    username: "username",
+    email: "email",
+    firstName: "given-name",
+    lastName: "family-name"
+};
+
+const isStandardField = (name: string): name is keyof typeof STANDARD_FIELDS => name in STANDARD_FIELDS;
 
 export default function AccountPage({
     kcContext,
@@ -20,22 +34,20 @@ export default function AccountPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, messagesPerField, message, account, realm, referrer } = kcContext;
-
-    const showUsername = !realm?.registrationEmailAsUsername;
-    const canEditUsername = realm?.editUsernameAllowed ?? false;
-
-    // Fields handled outside the dynamic-attribute loop (rendered explicitly or
-    // managed by Keycloak itself), so they are not shown as custom attributes.
-    const standardFields = ["username", "email", "firstName", "lastName", "locale"];
+    const { url, messagesPerField, message, realm, features } = kcContext;
+    // Keycloak also sends the first value of each user attribute; Keycloakify's type leaves them out
+    const account: typeof kcContext.account & { attributes?: Record<string, string> } = kcContext.account;
 
     // The legacy account.ftl context does NOT carry User Profile metadata
     // (input type, options, required, ...). So — exactly like keycloak.v3 — we read
     // and write the profile through the Account REST API, using a token obtained
     // via the public `account-console` client. See ../utils/accountProfile.ts.
-    const { state: profileState, save } = useAccountProfile({ accountUrl: url.accountUrl });
-    const restReady = profileState.status === "ready";
-    const restProfile = restReady ? profileState.profile : undefined;
+    // That token takes a redirect, which would throw away the message of a legacy form POST.
+    const { state: profileState, save } = useAccountProfile({
+        accountUrl: message ? undefined : url.accountUrl,
+        locale: i18n.currentLanguage.languageTag
+    });
+    const rest = profileState.status === "ready" ? profileState : undefined;
 
     // Errors / status for the REST-based save (keycloak.v3 style).
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -53,9 +65,42 @@ export default function AccountPage({
         }
     }, [profileState]);
 
-    // Prefer authoritative REST values once loaded; otherwise the FreeMarker context.
-    const fieldValue = (name: "username" | "email" | "firstName" | "lastName") =>
-        (restProfile?.[name] ?? account?.[name] ?? "") as string;
+    /** Like advancedMsgStr, but also knows the translations added in the realm's localization settings. */
+    const resolveText = (text: string, ...args: string[]) => {
+        const realmText = rest?.realmTexts[text.replace(/^\$\{(.+)\}$/, "$1")];
+        if (realmText === undefined) return i18n.advancedMsgStr(text, ...args);
+        // Java MessageFormat: '' is an escaped apostrophe
+        return realmText.replace(/''/g, "'").replace(/\{(\d+)\}/g, (placeholder, i) => args[Number(i)] ?? placeholder);
+    };
+
+    const restMetadata = rest?.profile.userProfileMetadata?.attributes;
+    const metadata: UserProfileAttributeMetadata[] = restMetadata ?? [
+        ...Object.keys(STANDARD_FIELDS).map(name => ({
+            name,
+            displayName: `\${${name}}`,
+            required: true,
+            readOnly: name === "username" && !realm.editUsernameAllowed
+        })),
+        ...Object.keys(account.attributes ?? {})
+            .filter(name => !isStandardField(name))
+            .map(name => ({ name }))
+    ];
+    const profile = rest?.profile ?? account;
+
+    const fields = metadata
+        // The locale has its own switcher in the page header
+        .filter(({ name }) => name !== "locale" && !(name === "username" && realm.registrationEmailAsUsername))
+        .map(attribute => {
+            const { name, displayName } = attribute;
+            const label = displayName ? resolveText(displayName) : name;
+            const value = isStandardField(name) ? profile[name] : profile.attributes?.[name];
+            return {
+                ...attribute,
+                // An unknown ${key} comes back unchanged
+                label: /^\$\{.*\}$/.test(label) ? name : label,
+                values: (Array.isArray(value) ? value : [value ?? ""]).filter(v => v !== "")
+            };
+        });
 
     // Combine REST field errors with any server-rendered (legacy form) errors.
     const getError = (field: string): string | undefined => {
@@ -64,29 +109,29 @@ export default function AccountPage({
     };
 
     const handleRestSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-        if (!save) return; // not ready -> let the native HTML form POST happen
+        const { submitter } = e.nativeEvent as SubmitEvent;
+        const isCancel = submitter instanceof HTMLButtonElement && submitter.value === "Cancel";
+        if (!save || !rest || isCancel) return; // let the native HTML form POST happen
         e.preventDefault();
         setSaving(true);
         setSaveSuccess(false);
         setFieldErrors({});
 
-        const form = e.currentTarget;
-        const data = new FormData(form);
-        const getStr = (name: string) => {
-            const v = data.get(name);
-            return typeof v === "string" ? v : "";
-        };
+        const data = new FormData(e.currentTarget);
 
+        // Keycloak empties every editable attribute missing from the payload, so start from the stored ones
+        const attributes = { ...rest.profile.attributes };
         const payload: AccountUpdatePayload = {
-            email: getStr("email"),
-            firstName: getStr("firstName"),
-            lastName: getStr("lastName"),
-            attributes: {}
+            email: rest.profile.email,
+            firstName: rest.profile.firstName,
+            lastName: rest.profile.lastName,
+            attributes
         };
-        if (showUsername && canEditUsername) payload.username = getStr("username");
-        for (const attribute of dynamicAttributes) {
-            if (attribute.readOnly) continue;
-            payload.attributes![attribute.name] = [getStr(attribute.name)];
+        for (const { name, readOnly } of fields) {
+            if (readOnly) continue;
+            const values = data.getAll(name).map(String).filter(value => value.trim() !== "");
+            if (isStandardField(name)) payload[name] = values[0] ?? "";
+            else attributes[name] = values;
         }
 
         const result = await save(payload);
@@ -96,207 +141,104 @@ export default function AccountPage({
             return;
         }
         const errs: Record<string, string> = {};
-        for (const err of result.errors) {
-            if (err.field) errs[err.field] = err.errorMessage ?? "Invalid value";
+        for (const { field: name, errorMessage, params } of result.errors) {
+            const field = fields.find(f => f.name === name);
+            errs[field?.name ?? "__global"] = resolveText(
+                errorMessage ?? "error-invalid-value",
+                // The first parameter names the attribute
+                ...(params ?? []).map((param, i) => (i === 0 && field ? field.label : resolveText(String(param))))
+            );
         }
-        if (result.message && Object.keys(errs).length === 0) errs["__global"] = result.message;
+        if (result.message) errs["__global"] = resolveText(result.message);
         setFieldErrors(errs);
     };
 
-    const dynamicAttributes = useMemo(() => {
-        // Preferred: full User Profile metadata from the Account REST API.
-        if (profileState.status === "ready") {
-            const meta = profileState.profile.userProfileMetadata?.attributes ?? [];
-            const values = profileState.profile.attributes ?? {};
-            return meta
-                .filter(attr => attr.name && !standardFields.includes(attr.name))
-                .map(attr => {
-                    const displayName =
-                        attr.displayName && !/^\$\{.*\}$/.test(attr.displayName)
-                            ? attr.displayName
-                            : attr.name;
-                    return {
-                        name: attr.name,
-                        value: values[attr.name] ?? [],
-                        displayName,
-                        required: attr.required ?? false,
-                        readOnly: attr.readOnly ?? false,
-                        annotations: (attr.annotations ?? {}) as Record<string, any>,
-                        validators: attr.validators
-                    };
-                });
-        }
-        // Fallback (loading / error / dev): legacy raw values, no metadata.
-        const raw = (account as any)?.attributes as Record<string, unknown> | undefined;
-        if (!raw) return [];
-        return Object.entries(raw)
-            .filter(([name]) => name && !standardFields.includes(name))
-            .map(([name, value]) => ({
-                name,
-                value: Array.isArray(value) ? value : value == null ? "" : value,
-                displayName: name,
-                required: false,
-                readOnly: false,
-                annotations: {} as Record<string, any>,
-                validators: undefined as Record<string, Record<string, unknown>> | undefined
-            }));
-    }, [profileState, account]);
-
-    const realmName: string = (realm && "displayName" in realm && typeof realm.displayName === "string" ? realm.displayName : undefined) || 
-                      (realm && "name" in realm && typeof realm.name === "string" ? realm.name : undefined) || "";
-    const titleHtml = i18nToString(i18n, "accountTitleHtml" as any, realmName ? { 0: realmName } : undefined, realmName);
-    const titlePlain = i18nToString(i18n, "accountTitle" as any, realmName ? { 0: realmName } : undefined, realmName);
-    const title = titleHtml || titlePlain || "Account";
+    const title = i18n.msgStr("editAccountHtmlTitle");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Account";
+        document.title = title;
     }, [title]);
 
-    // State for statistics
-    const [activeSessionsCount, setActiveSessionsCount] = useState<number>(0);
-    const [applicationsCount, setApplicationsCount] = useState<number>(0);
-    const [federatedIdentitiesCount, setFederatedIdentitiesCount] = useState<number>(0);
-
-    // Email verified status - get from account object or kcContext
-    const emailVerified: boolean = (account as any)?.emailVerified ?? (kcContext as any)?.account?.emailVerified ?? false;
-
-    // Get data from kcContext
-    useEffect(() => {
-        // If there are direct data in kcContext, use them
-        const contextSessions = (kcContext as any).sessions;
-        const contextApplications = (kcContext as any).applications;
-        const contextFederatedIdentity = (kcContext as any).federatedIdentity;
-
-        if (contextSessions?.sessions && Array.isArray(contextSessions.sessions)) {
-            setActiveSessionsCount(contextSessions.sessions.length);
+    const countCards = [
+        { id: "sessions" as const, label: i18n.msgStr("sessions"), icon: Monitor },
+        features.identityFederation && {
+            id: "linkedAccounts" as const,
+            label: i18n.msgStr("federatedIdentity"),
+            icon: Link2
         }
-        if (contextApplications?.applications && Array.isArray(contextApplications.applications)) {
-            setApplicationsCount(contextApplications.applications.length);
-        }
-        if (contextFederatedIdentity?.identities && Array.isArray(contextFederatedIdentity.identities)) {
-            setFederatedIdentitiesCount(contextFederatedIdentity.identities.length);
-        }
-    }, [kcContext]);
+    ]
+        .filter(card => card !== false)
+        // Shown empty while loading, so that the page does not jump
+        .filter(({ id }) => !rest || rest.counts[id] !== undefined);
+    const emailVerified = rest?.profile.emailVerified;
 
     // Quick access links
     const quickLinks = [
-        {
+        features.passwordUpdateSupported && {
             id: "password",
-            label: i18nToString(i18n, "passwordTitleHtml" as any) || i18nToString(i18n, "passwordTitle" as any) || "Password",
+            label: i18n.msgStr("password"),
             icon: Lock,
-            href: url.passwordUrl,
-            description: i18nToString(i18n, "passwordTitle" as any) || "Change your password",
+            href: url.passwordUrl
         },
-        {
-            id: "totp",
-            label: i18nToString(i18n, "authenticatorTitleHtml" as any) || i18nToString(i18n, "authenticatorTitle" as any) || "Authenticator",
-            icon: Shield,
-            href: url.totpUrl,
-            description: i18nToString(i18n, "authenticatorTitle" as any) || "Set up authenticator",
-        },
-        {
-            id: "sessions",
-            label: i18nToString(i18n, "sessionsTitleHtml" as any) || i18nToString(i18n, "sessionsTitle" as any) || "Sessions",
-            icon: Monitor,
-            href: url.sessionsUrl,
-            description: i18nToString(i18n, "sessionsTitle" as any) || "Manage active sessions",
-        },
-        {
-            id: "applications",
-            label: i18nToString(i18n, "applicationsTitleHtml" as any) || i18nToString(i18n, "applicationsTitle" as any) || "Applications",
-            icon: Grid,
-            href: url.applicationsUrl,
-            description: i18nToString(i18n, "applicationsTitle" as any) || "View authorized applications",
-        },
-    ];
+        { id: "totp", label: i18n.msgStr("authenticator"), icon: Shield, href: url.totpUrl },
+        { id: "sessions", label: i18n.msgStr("sessions"), icon: Monitor, href: url.sessionsUrl },
+        { id: "applications", label: i18n.msgStr("applications"), icon: Grid, href: url.applicationsUrl }
+    ].filter(link => link !== false);
+
+    const helperText = (text: string | undefined) =>
+        text && (
+            <p
+                className="text-xs text-muted-foreground"
+                dangerouslySetInnerHTML={{ __html: kcSanitize(resolveText(text)) }}
+            />
+        );
 
     return (
         <div className="space-y-6 w-full">
             {/* Summary Cards */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">
-                            {i18nToString(i18n, "activeSessions" as any) || "Active Sessions"}
-                        </CardTitle>
-                        <Monitor className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{activeSessionsCount}</div>
-                        <p className="text-xs text-muted-foreground">
-                            {activeSessionsCount === 1 ? "session" : "sessions"} {i18nToString(i18n, "active" as any) || "active"}
-                        </p>
-                    </CardContent>
-                </Card>
+            {profileState.status !== "error" && (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {countCards.map(({ id, label, icon: Icon }) => (
+                        <Card key={id}>
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                                <CardTitle className="text-sm font-medium">{label}</CardTitle>
+                                <Icon className="h-4 w-4 text-muted-foreground" />
+                            </CardHeader>
+                            <CardContent>
+                                <div className="text-2xl font-bold">{rest?.counts[id] ?? <>&nbsp;</>}</div>
+                            </CardContent>
+                        </Card>
+                    ))}
 
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">
-                            {i18nToString(i18n, "applications" as any) || "Applications"}
-                        </CardTitle>
-                        <Grid className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{applicationsCount}</div>
-                        <p className="text-xs text-muted-foreground">
-                            {i18nToString(i18n, "authorizedApps" as any) || "authorized applications"}
-                        </p>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">
-                            {i18nToString(i18n, "federatedIdentity" as any) || "Federated Identity"}
-                        </CardTitle>
-                        <Link2 className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="text-2xl font-bold">{federatedIdentitiesCount}</div>
-                        <p className="text-xs text-muted-foreground">
-                            {i18nToString(i18n, "linkedAccounts" as any) || "linked accounts"}
-                        </p>
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                        <CardTitle className="text-sm font-medium">
-                            {i18nToString(i18n, "emailVerification" as any) || "Email Status"}
-                        </CardTitle>
-                        <Mail className="h-4 w-4 text-muted-foreground" />
-                    </CardHeader>
-                    <CardContent>
-                        <div className="flex items-center gap-2">
-                            {emailVerified ? (
-                                <>
-                                    <CheckCircle2 className="h-5 w-5 text-green-500" />
-                                    <span className="text-sm font-medium">{i18nToString(i18n, "verified" as any) || "Verified"}</span>
-                                </>
-                            ) : (
-                                <>
-                                    <Badge variant="destructive">{i18nToString(i18n, "notVerified" as any) || "Not Verified"}</Badge>
-                                </>
-                            )}
-                        </div>
-                        <p className="text-xs text-muted-foreground mt-1">
-                            {emailVerified 
-                                ? i18nToString(i18n, "emailVerified" as any) || "Email is verified"
-                                : i18nToString(i18n, "emailNotVerified" as any) || "Email not verified"}
-                        </p>
-                    </CardContent>
-                </Card>
-            </div>
+                    {emailVerified !== undefined && (
+                        <Card>
+                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                                <CardTitle className="text-sm font-medium">{i18n.msgStr("email")}</CardTitle>
+                                <Mail className="h-4 w-4 text-muted-foreground" />
+                            </CardHeader>
+                            <CardContent>
+                                <div className="flex items-center gap-2">
+                                    {emailVerified ? (
+                                        <>
+                                            <CheckCircle2 className="h-5 w-5 text-green-500" />
+                                            <span className="text-sm font-medium">{i18n.msgStr("verified")}</span>
+                                        </>
+                                    ) : (
+                                        <Badge variant="destructive">{i18n.msgStr("notVerified")}</Badge>
+                                    )}
+                                </div>
+                            </CardContent>
+                        </Card>
+                    )}
+                </div>
+            )}
 
             {/* Quick Access */}
             <Card>
                 <CardHeader>
-                    <CardTitle>{i18nToString(i18n, "quickAccess" as any) || "Quick Access"}</CardTitle>
-                    <CardDescription>
-                        {i18nToString(i18n, "quickAccessDescription" as any) || "Quickly access important account settings"}
-                    </CardDescription>
+                    <CardTitle>{i18n.msgStr("quickAccess")}</CardTitle>
+                    <CardDescription>{i18n.msgStr("quickAccessDescription")}</CardDescription>
                 </CardHeader>
                 <CardContent>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -307,7 +249,7 @@ export default function AccountPage({
                                     key={link.id}
                                     href={link.href}
                                     className={cn(
-                                        "flex items-start gap-4 p-4 rounded-lg border transition-colors",
+                                        "flex items-center gap-4 p-4 rounded-lg border transition-colors",
                                         "hover:bg-accent hover:text-accent-foreground",
                                         "cursor-pointer"
                                     )}
@@ -315,10 +257,7 @@ export default function AccountPage({
                                     <div className="p-2 rounded-md bg-primary/10">
                                         <Icon className="h-5 w-5 text-primary" />
                                     </div>
-                                    <div className="flex-1">
-                                        <h3 className="font-semibold">{link.label}</h3>
-                                        <p className="text-sm text-muted-foreground">{link.description}</p>
-                                    </div>
+                                    <h3 className="flex-1 font-semibold">{link.label}</h3>
                                 </a>
                             );
                         })}
@@ -332,304 +271,81 @@ export default function AccountPage({
                 title={title}
                 className="w-full mx-auto"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
                 {saveSuccess && (
                     <KcAlert
-                        message={{
-                            type: "success",
-                            summary:
-                                i18nToString(i18n, "accountUpdatedMessage" as any) ||
-                                "Your account has been updated."
-                        }}
+                        kcContext={kcContext}
+                        message={{ type: "success", summary: i18n.msgStr("accountUpdatedMessage") }}
                         className="mb-4"
                     />
                 )}
                 {fieldErrors["__global"] && (
-                    <KcAlert message={{ type: "error", summary: fieldErrors["__global"] }} className="mb-4" />
+                    <KcAlert kcContext={kcContext} message={{ type: "error", summary: fieldErrors["__global"] }} className="mb-4" />
                 )}
 
                 <div className="mb-4 text-sm text-muted-foreground">
-                    <span className="text-destructive">*</span> {i18nToString(i18n, "requiredFields") || "Required fields"}
+                    <span className="text-destructive">*</span> {i18n.msgStr("requiredFields")}
                 </div>
 
                 <KcForm
-                    key={restReady ? "rest" : "legacy"}
+                    key={rest ? "rest" : "legacy"}
                     action={url.accountUrl}
                     method="post"
                     id="kc-account-form"
                     className="w-full"
                     onSubmit={handleRestSubmit}
                 >
-                    <input type="hidden" name="stateChecker" value={kcContext.stateChecker} />
+                    <input type="hidden" id="stateChecker" name="stateChecker" value={kcContext.stateChecker} />
 
                     <div className="space-y-4 w-full">
-                        {/* Standard Fields */}
-                        {showUsername && (
-                            <div className="space-y-2">
-                                <Label htmlFor="username">
-                                    {i18nToString(i18n, "username")}
-                                    {canEditUsername && <span className="text-destructive">*</span>}
-                                </Label>
-                                <KcInput
-                                    kcContext={kcContext}
-                                    id="username"
-                                    name="username"
-                                    defaultValue={fieldValue("username")}
-                                    disabled={!canEditUsername}
-                                    required={canEditUsername}
-                                    autoComplete="username"
-                                    aria-invalid={!!getError("username")}
-                                    aria-describedby={getError("username") ? "username-error" : undefined}
-                                    className={getError("username") ? "border-destructive" : ""}
-                                />
-                                {getError("username") && (
-                                    <span id="username-error" className="text-sm text-destructive">
-                                        {getError("username")}
-                                    </span>
-                                )}
-                            </div>
-                        )}
-
-                        <div className="space-y-2">
-                            <Label htmlFor="email">
-                                {i18nToString(i18n, "email")}
-                                <span className="text-destructive">*</span>
-                            </Label>
-                            <KcInput
-                                kcContext={kcContext}
-                                id="email"
-                                name="email"
-                                type="email"
-                                defaultValue={fieldValue("email")}
-                                required
-                                autoComplete="email"
-                                aria-invalid={!!getError("email")}
-                                aria-describedby={getError("email") ? "email-error" : undefined}
-                                className={getError("email") ? "border-destructive" : ""}
-                            />
-                            {getError("email") && (
-                                <span id="email-error" className="text-sm text-destructive">
-                                    {getError("email")}
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="firstName">
-                                {i18nToString(i18n, "firstName")}
-                                <span className="text-destructive">*</span>
-                            </Label>
-                            <KcInput
-                                kcContext={kcContext}
-                                id="firstName"
-                                name="firstName"
-                                defaultValue={fieldValue("firstName")}
-                                required
-                                autoComplete="given-name"
-                                aria-invalid={!!getError("firstName")}
-                                aria-describedby={getError("firstName") ? "firstName-error" : undefined}
-                                className={getError("firstName") ? "border-destructive" : ""}
-                            />
-                            {getError("firstName") && (
-                                <span id="firstName-error" className="text-sm text-destructive">
-                                    {getError("firstName")}
-                                </span>
-                            )}
-                        </div>
-
-                        <div className="space-y-2">
-                            <Label htmlFor="lastName">
-                                {i18nToString(i18n, "lastName")}
-                                <span className="text-destructive">*</span>
-                            </Label>
-                            <KcInput
-                                kcContext={kcContext}
-                                id="lastName"
-                                name="lastName"
-                                defaultValue={fieldValue("lastName")}
-                                required
-                                autoComplete="family-name"
-                                aria-invalid={!!getError("lastName")}
-                                aria-describedby={getError("lastName") ? "lastName-error" : undefined}
-                                className={getError("lastName") ? "border-destructive" : ""}
-                            />
-                            {getError("lastName") && (
-                                <span id="lastName-error" className="text-sm text-destructive">
-                                    {getError("lastName")}
-                                </span>
-                            )}
-                        </div>
-
-                        {/* Dynamic Attributes */}
-                        {dynamicAttributes.map((attribute: any) => {
-                            // Declarative User Profile reads form params by plain attribute name.
-                            const fieldName = attribute.name;
-                            const errorMessage = getError(fieldName);
-                            const hasError = !!errorMessage;
-                            const attributeValue = Array.isArray(attribute.value) 
-                                ? attribute.value[0] || "" 
-                                : attribute.value || "";
-                            
-                            // Determine input type based on attribute type
-                            const inputType = attribute.annotations?.["inputType"] || 
-                                           attribute.annotations?.["input-type"] || 
-                                           "text";
-                            
-                            // Options for Select
-                            const options = attribute.validators?.options?.options || 
-                                          attribute.annotations?.["options"] || 
-                                          [];
-
+                        {fields.map(field => {
+                            const { name, annotations } = field;
+                            const error = getError(name);
                             return (
-                                <div key={attribute.name} className="space-y-2">
-                                    <Label htmlFor={fieldName}>
-                                        {attribute.displayName || attribute.name}
-                                        {attribute.required && <span className="text-destructive">*</span>}
+                                <div key={name} className="space-y-2">
+                                    <Label id={`${name}-label`} htmlFor={name}>
+                                        {field.label}
+                                        {field.required && !field.readOnly && <span className="text-destructive">*</span>}
                                     </Label>
-                                    
-                                    {inputType === "select" && options.length > 0 ? (
-                                        <>
-                                            <input
-                                                type="hidden"
-                                                name={fieldName}
-                                                id={`${fieldName}-hidden`}
-                                                value={attributeValue}
-                                            />
-                                            <Select
-                                                defaultValue={attributeValue}
-                                                onValueChange={(value) => {
-                                                    const hiddenInput = document.getElementById(`${fieldName}-hidden`) as HTMLInputElement;
-                                                    if (hiddenInput) {
-                                                        hiddenInput.value = value;
-                                                    }
-                                                }}
-                                                disabled={attribute.readOnly}
-                                            >
-                                                <SelectTrigger
-                                                    className={
-                                                        hasError ? "border-destructive" : ""
-                                                    }
-                                                    aria-invalid={hasError}
-                                                    aria-describedby={
-                                                        hasError ? `${fieldName}-error` : undefined
-                                                    }
-                                                >
-                                                    <SelectValue placeholder={
-                                                        i18nToString(i18n, `profile.attributes.${attribute.name}.placeholder` as any) ||
-                                                        `Select ${attribute.displayName || attribute.name}`
-                                                    } />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {options.map((option: string) => (
-                                                        <SelectItem key={option} value={option}>
-                                                            {i18nToString(
-                                                                i18n,
-                                                                `profile.attributes.${attribute.name}.options.${option}` as any
-                                                            ) || option}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </>
-                                    ) : inputType === "checkbox" || inputType === "boolean" ? (
-                                        <div className="flex items-center space-x-2">
-                                            <Checkbox
-                                                id={fieldName}
-                                                name={fieldName}
-                                                defaultChecked={attributeValue === "true" || attributeValue === true}
-                                                disabled={attribute.readOnly}
-                                                required={attribute.required}
-                                            />
-                                            <label
-                                                htmlFor={fieldName}
-                                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
-                                            >
-                                                {i18nToString(
-                                                    i18n,
-                                                    `profile.attributes.${attribute.name}.label` as any
-                                                ) || attribute.displayName || attribute.name}
-                                            </label>
-                                        </div>
-                                    ) : inputType === "textarea" ? (
-                                        <Textarea
-                                            id={fieldName}
-                                            name={fieldName}
-                                            defaultValue={attributeValue}
-                                            required={attribute.required}
-                                            disabled={attribute.readOnly}
-                                            rows={attribute.annotations?.["rows"] || 4}
-                                            className={
-                                                hasError ? "border-destructive" : ""
-                                            }
-                                            aria-invalid={hasError}
-                                            aria-describedby={
-                                                hasError ? `${fieldName}-error` : undefined
-                                            }
-                                        />
-                                    ) : (
-                                        <KcInput
-                                            kcContext={kcContext}
-                                            id={fieldName}
-                                            name={fieldName}
-                                            type={inputType === "email" ? "email" : 
-                                                  inputType === "tel" ? "tel" : 
-                                                  inputType === "url" ? "url" : 
-                                                  inputType === "number" ? "number" : "text"}
-                                            defaultValue={attributeValue}
-                                            required={attribute.required}
-                                            disabled={attribute.readOnly}
-                                            placeholder={
-                                                i18nToString(i18n, `profile.attributes.${attribute.name}.placeholder` as any) || ""
-                                            }
-                                            className={
-                                                hasError ? "border-destructive" : ""
-                                            }
-                                            aria-invalid={hasError}
-                                            aria-describedby={
-                                                hasError ? `${fieldName}-error` : undefined
-                                            }
-                                        />
-                                    )}
-                                    
-                                    {hasError && (
-                                        <span id={`${fieldName}-error`} className="text-sm text-destructive">
-                                            {errorMessage}
+                                    {helperText(annotations?.inputHelperTextBefore)}
+                                    <FieldInput
+                                        field={field}
+                                        // Without metadata the server decides, as in Keycloak's own template
+                                        required={!!restMetadata && !!field.required}
+                                        hasError={!!error}
+                                        resolveText={resolveText}
+                                    />
+                                    {error && (
+                                        <span id={`${name}-error`} className="text-sm text-destructive">
+                                            {error}
                                         </span>
                                     )}
-                                    
-                                    {attribute.annotations?.["inputHelperText"] && (
-                                        <p className="text-xs text-muted-foreground">
-                                            {i18nToString(
-                                                i18n,
-                                                attribute.annotations["inputHelperText"] as any
-                                            ) || attribute.annotations["inputHelperText"]}
-                                        </p>
-                                    )}
+                                    {helperText(annotations?.inputHelperTextAfter ?? annotations?.inputHelperText)}
                                 </div>
                             );
                         })}
 
-                        <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-end">
-                            {referrer?.url && (
-                                <KcButton
-                                    kcContext={kcContext}
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => {
-                                        window.location.href = referrer.url;
-                                    }}
-                                >
-                                    {i18nToString(i18n, "doCancel") || "Cancel"}
-                                </KcButton>
-                            )}
+                        {/* Save comes first: Enter in a field presses the form's first submit button */}
+                        <div className="mt-6 flex flex-col sm:flex-row-reverse gap-3">
                             <KcButton
                                 kcContext={kcContext}
                                 type="submit"
-                                disabled={saving}
+                                name="submitAction"
+                                value="Save"
+                                // Until the profile is loaded, saving would post only the first value of each attribute
+                                disabled={saving || profileState.status === "loading"}
                             >
-                                {saving
-                                    ? i18nToString(i18n, "doSaving" as any) || "Saving..."
-                                    : i18nToString(i18n, "doSubmit" as any) || "Submit"}
+                                {i18n.msgStr("doSave")}
+                            </KcButton>
+                            <KcButton
+                                kcContext={kcContext}
+                                type="submit"
+                                name="submitAction"
+                                value="Cancel"
+                                variant="outline"
+                                formNoValidate
+                            >
+                                {i18n.msgStr("doCancel")}
                             </KcButton>
                         </div>
                     </div>
@@ -638,3 +354,164 @@ export default function AccountPage({
         </div>
     );
 }
+
+/** The control for one profile field, chosen by its inputType annotation as on Keycloak's own profile forms. */
+function FieldInput({
+    field,
+    required,
+    hasError,
+    resolveText
+}: {
+    field: UserProfileAttributeMetadata & { label: string; values: string[] };
+    required: boolean;
+    hasError: boolean;
+    resolveText: (text: string) => string;
+}) {
+    const { name, label, values, validators, annotations = {} } = field;
+    const inputType =
+        annotations.inputType || annotations["input-type"] || (name === "email" ? "email" : "text");
+    const multiple = field.multivalued || inputType.startsWith("multiselect");
+
+    const control = {
+        name,
+        disabled: field.readOnly,
+        "aria-invalid": hasError,
+        "aria-describedby": hasError ? `${name}-error` : undefined
+    };
+
+    /** Optional text: an unknown key comes back unchanged. */
+    const lookUp = (key: string) => {
+        const text = resolveText(key);
+        return text === key ? undefined : text;
+    };
+    const placeholder = annotations.inputTypePlaceholder
+        ? resolveText(annotations.inputTypePlaceholder)
+        : lookUp(`profile.attributes.${name}.placeholder`);
+
+    const options =
+        validators?.[annotations.inputOptionsFromValidation ?? "options"]?.options ??
+        validators?.options?.options ??
+        annotations.options ??
+        [];
+
+    if (/^(multi)?select/.test(inputType) && options.length > 0) {
+        const optionLabel = (option: string) => {
+            const { inputOptionLabels, inputOptionLabelsI18nPrefix } = annotations;
+            if (inputOptionLabels) return resolveText(inputOptionLabels[option] ?? option);
+            return lookUp(`${inputOptionLabelsI18nPrefix ?? `profile.attributes.${name}.options`}.${option}`) ?? option;
+        };
+        // A stored value that is no longer an option must stay, or saving would silently change it
+        const choices = [...new Set([...options, ...values])];
+
+        if (inputType === "select" && !multiple) {
+            return (
+                <Select name={name} defaultValue={values[0]} disabled={field.readOnly} required={required}>
+                    <SelectTrigger
+                        id={name}
+                        className={hasError ? "border-destructive" : ""}
+                        aria-invalid={hasError}
+                        aria-describedby={control["aria-describedby"]}
+                    >
+                        <SelectValue placeholder={placeholder} />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {!required && <SelectItem value="">—</SelectItem>}
+                        {choices.map(option => (
+                            <SelectItem key={option} value={option}>
+                                {optionLabel(option)}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            );
+        }
+
+        return (
+            <div
+                id={name}
+                role={multiple ? "group" : "radiogroup"}
+                aria-labelledby={`${name}-label`}
+                className="space-y-2"
+            >
+                {choices.map(option => {
+                    const choice = {
+                        ...control,
+                        id: `${name}-${option}`,
+                        value: option,
+                        defaultChecked: values.includes(option)
+                    };
+                    return (
+                        <div key={option} className="flex items-center gap-2">
+                            {multiple ? (
+                                <Checkbox {...choice} />
+                            ) : (
+                                <input type="radio" {...choice} required={required} className="h-4 w-4 accent-primary" />
+                            )}
+                            <Label htmlFor={choice.id}>{optionLabel(option)}</Label>
+                        </div>
+                    );
+                })}
+            </div>
+        );
+    }
+
+    if (inputType === "checkbox" || inputType === "boolean") {
+        return (
+            <div className="flex items-center gap-2">
+                <Checkbox {...control} id={name} value="true" defaultChecked={values[0] === "true"} required={required} />
+                <Label htmlFor={name}>{lookUp(`profile.attributes.${name}.label`) ?? label}</Label>
+            </div>
+        );
+    }
+
+    // One input per value, and an empty one to add another; emptying an input removes its value.
+    // shortcut: one new value per save, add/remove buttons if users need to enter several at a time.
+    const rows = multiple ? [...values, ""] : [values[0]];
+    return (
+        // Remounted when the saved values change, so that the inputs match them again
+        <div key={multiple ? values.join("\n") : undefined} className="space-y-2">
+            {rows.map((value, i) => {
+                const input = {
+                    ...control,
+                    id: i === 0 ? name : `${name}-${i}`,
+                    "aria-labelledby": `${name}-label`,
+                    defaultValue: value,
+                    required: required && rows.length === 1,
+                    placeholder,
+                    maxLength: toNumber(annotations.inputTypeMaxlength),
+                    minLength: toNumber(annotations.inputTypeMinlength)
+                };
+                return inputType === "textarea" ? (
+                    <Textarea
+                        key={i}
+                        {...input}
+                        rows={toNumber(annotations.inputTypeRows ?? annotations.rows) ?? 4}
+                        cols={toNumber(annotations.inputTypeCols)}
+                    />
+                ) : (
+                    <KcInput
+                        key={i}
+                        {...input}
+                        type={typeThatHolds(inputType.replace(/^html5-/, ""), value)}
+                        autoComplete={isStandardField(name) ? STANDARD_FIELDS[name] : undefined}
+                        pattern={annotations.inputTypePattern}
+                        size={toNumber(annotations.inputTypeSize)}
+                        min={annotations.inputTypeMin}
+                        max={annotations.inputTypeMax}
+                        step={annotations.inputTypeStep}
+                    />
+                );
+            })}
+        </div>
+    );
+}
+
+/** A date or number input shows a stored value it cannot parse as empty, and saving would then erase it. */
+const typeThatHolds = (type: string, value = "") => {
+    const input = document.createElement("input");
+    input.type = type;
+    input.value = value;
+    return input.value === value ? type : "text";
+};
+
+const toNumber = (value: string | number | undefined) => (value === undefined ? undefined : Number(value));

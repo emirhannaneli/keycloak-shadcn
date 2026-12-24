@@ -1,9 +1,7 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
+import { KcForm, KcButton, KcCard } from "../components";
 import { Key, AlertTriangle } from "lucide-react";
-import { useEffect } from "react";
 
 export default function DeleteCredentialPage({
     kcContext,
@@ -12,25 +10,15 @@ export default function DeleteCredentialPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, message, credentialLabel } = kcContext;
-
-    const title = i18nToString(i18n, "deleteCredentialTitle", credentialLabel ? { 0: credentialLabel } : undefined, credentialLabel) || i18nToString(i18n, "errorTitle");
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Delete Credential";
-    }, [title]);
+    const { url, credentialLabel } = kcContext;
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
-                className="w-full max-w-md"
+                title={i18n.msgStr("deleteCredentialTitle", credentialLabel)}
+                className="w-full max-w-md [overflow-wrap:anywhere]"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
-
                 <div className="flex items-center justify-center mb-6">
                     <div className="relative">
                         <Key className="h-16 w-16 text-destructive" />
@@ -38,13 +26,7 @@ export default function DeleteCredentialPage({
                     </div>
                 </div>
 
-                <div className="text-center mb-6">
-                    {credentialLabel && (
-                        <p className="text-sm text-muted-foreground mb-2">
-                            <span className="font-medium">{credentialLabel}</span>
-                        </p>
-                    )}
-                </div>
+                <p className="pb-4 text-center text-sm">{i18n.msg("deleteCredentialMessage", credentialLabel)}</p>
 
                 <KcForm
                     action={url.loginAction}
@@ -55,24 +37,24 @@ export default function DeleteCredentialPage({
                         <KcButton
                             kcContext={kcContext}
                             type="submit"
-                            name="submitAction"
-                            value="Delete"
+                            name="accept"
+                            value={i18n.msgStr("doConfirmDelete")}
                             variant="destructive"
                             className="w-full"
                         >
-                            <Key className="mr-2 h-4 w-4" />
-                            {i18nToString(i18n, "doYes")}
+                            <Key className="me-2 h-4 w-4" />
+                            {i18n.msgStr("doConfirmDelete")}
                         </KcButton>
                         <KcButton
                             kcContext={kcContext}
-                            type="button"
+                            type="submit"
+                            name="cancel-aia"
+                            value="true"
+                            formNoValidate
                             variant="outline"
                             className="w-full"
-                            onClick={() => {
-                                window.location.href = url.loginUrl;
-                            }}
                         >
-                            {i18nToString(i18n, "doCancel")}
+                            {i18n.msgStr("doCancel")}
                         </KcButton>
                     </div>
                 </KcForm>

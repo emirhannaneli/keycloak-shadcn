@@ -1,9 +1,7 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcCard, KcButton, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
+import { KcCard, KcAlert } from "../components";
 import { Mail, CheckCircle2 } from "lucide-react";
-import { useEffect } from "react";
 
 export default function LoginVerifyEmailPage({
     kcContext,
@@ -12,25 +10,16 @@ export default function LoginVerifyEmailPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { message, user, url, realm } = kcContext;
-
-    const realmName = realm?.displayName || realm?.name || "";
-    const title = i18nToString(i18n, "emailVerifyTitle") || i18nToString(i18n, "loginTitle", undefined, realmName);
-
-    // Set document title
-    useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Email Verification";
-    }, [title]);
+    const { message, user, url } = kcContext;
 
     return (
         <div className="flex min-h-screen items-center justify-center p-4">
             <KcCard
                 kcContext={kcContext}
-                title={title}
-                className="w-full max-w-md"
+                title={i18n.msgStr("emailVerifyTitle")}
+                className="w-full max-w-md [overflow-wrap:anywhere]"
             >
-                {message && <KcAlert message={message} className="mb-6" />}
+                {message && (message.type !== "warning" || !kcContext.isAppInitiatedAction) && <KcAlert kcContext={kcContext} message={message} className="mb-6" />}
 
                 <div className="space-y-4">
                     <div className="flex items-center justify-center">
@@ -41,25 +30,12 @@ export default function LoginVerifyEmailPage({
                         )}
                     </div>
 
-                    {user?.email && (
-                        <div className="text-center">
-                            <p className="font-medium">{user.email}</p>
-                        </div>
-                    )}
-
-                    {url.loginAction && (
-                        <div className="mt-6">
-                            <KcButton
-                                kcContext={kcContext}
-                                className="w-full"
-                                onClick={() => {
-                                    window.location.href = url.loginAction;
-                                }}
-                            >
-                                {i18nToString(i18n, "doContinue")}
-                            </KcButton>
-                        </div>
-                    )}
+                    <p className="text-sm">{i18n.msg("emailVerifyInstruction1", user?.email ?? "")}</p>
+                    <p className="text-sm">
+                        {i18n.msg("emailVerifyInstruction2")}<br />
+                        <a href={url.loginAction} className="text-primary underline">{i18n.msg("doClickHere")}</a>{" "}
+                        {i18n.msg("emailVerifyInstruction3")}
+                    </p>
                 </div>
             </KcCard>
         </div>

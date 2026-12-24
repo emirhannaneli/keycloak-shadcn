@@ -1,9 +1,11 @@
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcInput, KcButton, KcCard, KcAlert } from "../components";
+import { KcButton, KcCard, KcAlert } from "../components";
 import { Label } from "@/components/ui/label";
 import { i18nToString } from "../utils/i18n";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { kcSanitize } from "keycloakify/lib/kcSanitize";
+import { PasskeySignIn, PasswordInput } from "./LoginPage";
 
 export default function LoginPasswordPage({
     kcContext,
@@ -12,7 +14,10 @@ export default function LoginPasswordPage({
 }) {
     const { i18n } = useI18n({ kcContext });
 
-    const { url, realm, messagesPerField, message, auth } = kcContext;
+    const { url, realm, messagesPerField, message } = kcContext;
+
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const hasError = messagesPerField.existsError("password");
 
     const realmName = realm?.displayName || realm?.name || "";
     const title = i18nToString(i18n, "loginTitle", undefined, realmName);
@@ -30,41 +35,34 @@ export default function LoginPasswordPage({
                 title={title}
                 className="w-full max-w-md"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && !hasError && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
-                <KcForm
+                <form
                     action={url.loginAction}
                     method="post"
                     id="kc-form-login"
+                    onSubmit={() => setIsSubmitting(true)}
                 >
                     <div className="space-y-4">
                         <div className="space-y-2">
                             <Label htmlFor="password">
                                 {i18nToString(i18n, "password")}
                             </Label>
-                            <KcInput
+                            <PasswordInput
                                 kcContext={kcContext}
-                                id="password"
-                                name="password"
-                                type="password"
+                                i18n={i18n}
                                 autoFocus={true}
-                                autoComplete="current-password"
-                                aria-invalid={messagesPerField.existsError("password")}
-                                aria-describedby={
-                                    messagesPerField.existsError("password")
-                                        ? "input-error"
-                                        : undefined
-                                }
-                                className={
-                                    messagesPerField.existsError("password")
-                                        ? "border-destructive"
-                                        : ""
-                                }
+                                aria-invalid={hasError}
+                                aria-describedby={hasError ? "input-error" : undefined}
+                                className={hasError ? "border-destructive" : ""}
                             />
-                            {messagesPerField.existsError("password") && (
-                                <span id="input-error" className="text-sm text-destructive">
-                                    {messagesPerField.getFirstError("password")}
-                                </span>
+                            {hasError && (
+                                <span
+                                    id="input-error"
+                                    className="text-sm text-destructive"
+                                    aria-live="polite"
+                                    dangerouslySetInnerHTML={{ __html: kcSanitize(messagesPerField.getFirstError("password")) }}
+                                />
                             )}
                         </div>
 
@@ -79,15 +77,6 @@ export default function LoginPasswordPage({
                             </div>
                         )}
 
-                        {(auth as any)?.selectedCredential && (
-                            <input
-                                type="hidden"
-                                id="id-hidden-input"
-                                name="credentialId"
-                                value={(auth as any).selectedCredential}
-                            />
-                        )}
-
                         <div className="space-y-2">
                             <KcButton
                                 kcContext={kcContext}
@@ -95,14 +84,16 @@ export default function LoginPasswordPage({
                                 id="kc-login"
                                 type="submit"
                                 className="w-full"
+                                disabled={isSubmitting}
                             >
                                 {i18nToString(i18n, "doLogIn")}
                             </KcButton>
                         </div>
                     </div>
-                </KcForm>
+                </form>
+
+                <PasskeySignIn kcContext={kcContext} i18n={i18n} />
             </KcCard>
         </div>
     );
 }
-

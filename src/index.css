@@ -18,7 +18,7 @@
         --muted-foreground: 215.4 16.3% 46.9%;
         --accent: 210 40% 96.1%;
         --accent-foreground: 222.2 47.4% 11.2%;
-        --destructive: 0 84.2% 60.2%;
+        --destructive: 0 72% 51%;
         --destructive-foreground: 210 40% 98%;
         --border: 214.3 31.8% 91.4%;
         --input: 214.3 31.8% 91.4%;
@@ -32,6 +32,7 @@
     }
 
     .dark {
+        color-scheme: dark;
         --background: 0 0% 0%;
         --foreground: 0 0% 100%;
         --card: 0 0% 3.9%;
@@ -47,6 +48,7 @@
         --accent: 0 0% 14.9%;
         --accent-foreground: 0 0% 100%;
         --destructive: 0 62.8% 30.6%;
+        --destructive-text: 0 91% 71%;
         --destructive-foreground: 0 0% 100%;
         --border: 0 0% 14.9%;
         --input: 0 0% 14.9%;
@@ -64,6 +66,8 @@
         @apply border-border;
     }
     html {
+        /* keep focused elements clear of the fixed account navbar and login bar */
+        scroll-padding: 6rem 0 5rem;
         overflow-x: hidden;
         width: 100%;
     }
@@ -247,6 +251,22 @@ form input[type="number"]:disabled,
 form input:not([type]):disabled {
     cursor: not-allowed !important;
     opacity: 0.5 !important;
+}
+
+/* Profile field types UserProfileFormFields can render besides the inputs above */
+form :is(input[type="date"], input[type="datetime-local"], input[type="month"], input[type="time"], input[type="week"], input[type="search"], select:not([aria-hidden]), textarea) {
+    width: 100%;
+    min-height: 2rem;
+    border-radius: calc(var(--radius) - 2px);
+    border: 1px solid hsl(var(--input));
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    padding: 0.25rem 0.625rem;
+    font-size: 0.875rem;
+}
+
+form :is(input, select, textarea)[aria-invalid="true"] {
+    border-color: hsl(var(--destructive-text, var(--destructive))) !important;
 }
 
 /* Smooth transitions */

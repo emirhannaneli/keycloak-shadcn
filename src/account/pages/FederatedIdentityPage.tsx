@@ -14,21 +14,20 @@ export default function FederatedIdentityPage({
 
     const { url, message, federatedIdentity } = kcContext;
 
-    const title = i18nToString(i18n, "federatedIdentityTitleHtml" as any) || i18nToString(i18n, "federatedIdentityTitle" as any) || "Federated Identity";
+    const title = i18n.msgStr("federatedIdentity");
 
     // Set document title
     useEffect(() => {
-        const titleText = typeof title === "string" ? title.replace(/<[^>]*>/g, "") : title;
-        document.title = titleText || "Connected Accounts";
+        document.title = title;
     }, [title]);
 
     return (
         <KcCard
                 kcContext={kcContext}
                 title={title}
-                className="w-full max-w-3xl"
+                className="w-full max-w-3xl mx-auto"
             >
-                {message && <KcAlert message={message} className="mb-4" />}
+                {message && <KcAlert kcContext={kcContext} message={message} className="mb-4" />}
 
                 {federatedIdentity?.identities && federatedIdentity.identities.length > 0 ? (
                     <div className="space-y-4">
@@ -51,7 +50,7 @@ export default function FederatedIdentityPage({
                                         )}
                                     </div>
                                     {identity.userName && (
-                                        <p className="text-sm text-muted-foreground">
+                                        <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
                                             {identity.userName}
                                         </p>
                                     )}
@@ -90,17 +89,34 @@ export default function FederatedIdentityPage({
                                             </KcForm>
                                         )
                                     ) : (
-                                        <KcButton
-                                            kcContext={kcContext}
-                                            type="button"
-                                            variant="default"
-                                            size="sm"
-                                            onClick={() => {
-                                                window.location.href = `${url.socialUrl}?providerId=${identity.providerId}`;
-                                            }}
+                                        <KcForm
+                                            action={url.socialUrl}
+                                            method="post"
                                         >
-                                            {i18nToString(i18n, "doAdd") || "Add"}
-                                        </KcButton>
+                                            <input
+                                                type="hidden"
+                                                name="stateChecker"
+                                                value={kcContext.stateChecker}
+                                            />
+                                            <input
+                                                type="hidden"
+                                                name="action"
+                                                value="add"
+                                            />
+                                            <input
+                                                type="hidden"
+                                                name="providerId"
+                                                value={identity.providerId}
+                                            />
+                                            <KcButton
+                                                kcContext={kcContext}
+                                                type="submit"
+                                                variant="default"
+                                                size="sm"
+                                            >
+                                                {i18nToString(i18n, "doAdd") || "Add"}
+                                            </KcButton>
+                                        </KcForm>
                                     )}
                                 </div>
                             </div>

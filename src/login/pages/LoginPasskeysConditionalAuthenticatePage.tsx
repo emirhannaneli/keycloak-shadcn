@@ -1,8 +1,9 @@
+import { useScript } from "keycloakify/login/pages/LoginPasskeysConditionalAuthenticate.useScript";
+import { Label } from "@/components/ui/label";
 import { type KcContext } from "../KcContext";
 import { useI18n } from "../i18n";
-import { KcForm, KcButton, KcCard, KcAlert } from "../components";
-import { i18nToString } from "../utils/i18n";
-import { Fingerprint } from "lucide-react";
+import { KcButton, KcInput } from "../components";
+import { WebauthnForm } from "./WebauthnAuthenticatePage";
 
 export default function LoginPasskeysConditionalAuthenticatePage({
     kcContext,
@@ -10,46 +11,41 @@ export default function LoginPasskeysConditionalAuthenticatePage({
     kcContext: Extract<KcContext, { pageId: "login-passkeys-conditional-authenticate.ftl" }>;
 }) {
     const { i18n } = useI18n({ kcContext });
-
-    const { url, message, realm } = kcContext;
+    const { url, realm, login, usernameHidden, messagesPerField } = kcContext;
+    const authButtonId = "authenticateWebAuthnButton";
+    const invalid = messagesPerField.existsError("username");
+    useScript({ authButtonId, kcContext, i18n });
 
     return (
-        <div className="flex min-h-screen items-center justify-center p-4">
-            <KcCard
-                kcContext={kcContext}
-                title={i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
-                className="w-full max-w-md"
-            >
-                {message && <KcAlert message={message} className="mb-6" />}
-
-                <div className="flex items-center justify-center mb-6">
-                    <Fingerprint className="h-12 w-12 text-primary" />
-                </div>
-
-                <div className="text-center mb-6">
-                    <p className="text-sm text-muted-foreground">
-                        {i18nToString(i18n, "loginTitle", undefined, realm?.displayName || realm?.name || "")}
-                    </p>
-                </div>
-
-                <KcForm
-                    action={url.loginAction}
-                    method="post"
-                    id="kc-passkeys-conditional-authenticate-form"
-                >
-                    <div className="space-y-2">
-                        <KcButton
-                            kcContext={kcContext}
-                            type="submit"
-                            className="w-full"
-                        >
-                            <Fingerprint className="mr-2 h-4 w-4" />
-                            {i18nToString(i18n, "doContinue")}
-                        </KcButton>
-                    </div>
-                </KcForm>
-            </KcCard>
-        </div>
+        <WebauthnForm kcContext={kcContext} i18n={i18n}>
+            {realm.password && (
+                <form id="kc-form-login" action={url.loginAction} method="post" style={{ display: "none" }}>
+                    {!usernameHidden && (
+                        <div className="space-y-2">
+                            <Label htmlFor="username">{i18n.msg("passkey-autofill-select")}</Label>
+                            <KcInput
+                                id="username"
+                                name="username"
+                                autoFocus
+                                defaultValue={login.username ?? ""}
+                                autoComplete="username webauthn"
+                                aria-invalid={invalid}
+                                aria-describedby={invalid ? "input-error-username" : undefined}
+                            />
+                            {invalid && (
+                                <span id="input-error-username" className="text-sm text-destructive" aria-live="polite">
+                                    {messagesPerField.get("username")}
+                                </span>
+                            )}
+                        </div>
+                    )}
+                </form>
+            )}
+            <div id="kc-form-passkey-button" style={{ display: "none" }}>
+                <KcButton id={authButtonId} type="button" autoFocus className="w-full">
+                    {i18n.msg("passkey-doAuthenticate")}
+                </KcButton>
+            </div>
+        </WebauthnForm>
     );
 }
-

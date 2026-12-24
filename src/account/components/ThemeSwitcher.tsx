@@ -7,10 +7,13 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useEffect, useState, useCallback } from "react";
+import { type KcContext } from "../KcContext";
+import { useI18n } from "../i18n";
 
 type Theme = "light" | "dark" | "system";
 
-export function ThemeSwitcher() {
+export function ThemeSwitcher({ kcContext }: { kcContext: KcContext }) {
+    const { i18n } = useI18n({ kcContext });
     const [theme, setTheme] = useState<Theme>("system");
     const [mounted, setMounted] = useState(false);
 
@@ -84,23 +87,23 @@ export function ThemeSwitcher() {
                     ) : (
                         <Monitor className="h-4 w-4" />
                     )}
-                    <span className="sr-only">Tema değiştir</span>
+                    <span className="sr-only">{i18n.msgStr("themeSwitch")}</span>
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="center">
                 <DropdownMenuItem onClick={() => handleThemeChange("light")}>
                     <Sun className="mr-2 h-4 w-4" />
-                    <span>Aydınlık</span>
+                    <span>{i18n.msgStr("themeLight")}</span>
                     {theme === "light" && <span className="ml-auto">✓</span>}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleThemeChange("dark")}>
                     <Moon className="mr-2 h-4 w-4" />
-                    <span>Koyu</span>
+                    <span>{i18n.msgStr("themeDark")}</span>
                     {theme === "dark" && <span className="ml-auto">✓</span>}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => handleThemeChange("system")}>
                     <Monitor className="mr-2 h-4 w-4" />
-                    <span>Sistem</span>
+                    <span>{i18n.msgStr("themeSystem")}</span>
                     {theme === "system" && <span className="ml-auto">✓</span>}
                 </DropdownMenuItem>
             </DropdownMenuContent>
