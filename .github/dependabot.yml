@@ -76,6 +76,12 @@ updates:
               patterns:
                   - "typescript-eslint"
                   - "@typescript-eslint/*"
+          # Radix packages share internals such as dismissable-layer. Bumping one
+          # alone installs a second copy, and opening a menu over an open Select
+          # then leaves the whole page unclickable (see #84).
+          radix:
+              patterns:
+                  - "@radix-ui/*"
 
     # Java SPI module — Keycloak provider/jakarta-rs versions
     - package-ecosystem: "maven"
